@@ -1,0 +1,46 @@
+# Freeform Link Cards
+
+An Obsidian plugin by [Artur Netsvetaev](https://netsvetaev.com) that turns a URL pasted onto Canvas into a self-contained Apple Freeform-style card.
+
+The card keeps the original web link, downloads the best large image into the vault, shows the page title and domain, and derives the caption color from the image. The `.canvas` file stores a small JSON payload inside a text node, so the preview remains portable and editable without a proprietary database.
+
+## Install for development
+
+1. Install dependencies with `pnpm install` (or `npm install`).
+2. Run `pnpm build`.
+3. Copy `main.js`, `manifest.json`, and `styles.css` into `<vault>/.obsidian/plugins/freeform-link-cards/`.
+4. Enable **Freeform Link Cards** under **Settings → Community plugins**.
+
+For a manual install, download `freeform-link-cards-0.1.1.zip` from [GitHub Releases](https://github.com/netsvetaev/obsidian-freeform-link-cards/releases), unpack it directly into the vault's `.obsidian/plugins/` folder, then enable the plugin.
+
+## Use
+
+- Open a Canvas and paste one complete `http://` or `https://` URL onto empty canvas space.
+- Wait for the confirmation. The image is stored in `Freeform Link Cards/assets` by default.
+- Click the finished card to open the original page.
+- Resize a card from any handle; its original aspect ratio is enforced and the image is never cropped.
+- If automatic conversion is disabled, run **Freeform Link Cards: Create link card from clipboard** from the command palette.
+
+The image folder, default card width, paste behavior, and number of images inspected are configurable in plugin settings.
+
+## How image selection works
+
+The plugin reads Open Graph, Twitter Card, `image_src`, responsive `srcset`, and regular `<img>` candidates. It downloads the most promising candidates, rejects icons and oversized files, measures their real pixel dimensions, and saves the largest valid result. This reproduces rich-link behavior while keeping the chosen asset local.
+
+## Known constraints
+
+- Canvas does not currently expose node creation as a stable public plugin API. This plugin uses the same internal Canvas methods used by established Canvas extensions; a future Obsidian update may require a compatibility adjustment.
+- Pages protected by authentication, bot challenges, or strict hotlink rules may produce a text-only card.
+- Dynamic pages that do not include image metadata or image URLs in their initial HTML cannot be fully inspected without running a browser.
+
+## Release files
+
+Only these files are needed for installation:
+
+- `main.js`
+- `manifest.json`
+- `styles.css`
+
+## License
+
+MIT

@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+// Keep these contract tests dependency-free so they also work in release packaging.
+test("manifest declares a mobile-compatible plugin", async () => {
+  const manifest = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../manifest.json", import.meta.url), "utf8"));
+  assert.equal(manifest.id, "freeform-link-cards");
+  assert.equal(manifest.isDesktopOnly, false);
+  assert.equal(manifest.author, "Artur Netsvetaev");
+  assert.equal(manifest.authorUrl, "https://netsvetaev.com");
+  assert.match(manifest.description, /https:\/\/netsvetaev\.com/);
+  assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
+});
+
+test("styles contain the Freeform card and Canvas integration hooks", async () => {
+  const css = await (await import("node:fs/promises")).readFile(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.freeform-link-card\s*\{/);
+  assert.match(css, /\.canvas-node:has\(\.freeform-link-card\)/);
+  assert.match(css, /border-radius:\s*14px/);
+  assert.match(css, /-webkit-user-drag:\s*none/);
+  assert.match(css, /object-fit:\s*contain/);
+});
+
+test("rendered links and images explicitly disable native dragging", async () => {
+  const source = await (await import("node:fs/promises")).readFile(new URL("../src/main.ts", import.meta.url), "utf8");
+  assert.match(source, /card\.draggable = false/);
+  assert.match(source, /image\.draggable = false/);
+  assert.match(source, /addEventListener\("dragstart"/);
+});
+
+test("cards persist and enforce their aspect ratio", async () => {
+  const source = await (await import("node:fs/promises")).readFile(new URL("../src/main.ts", import.meta.url), "utf8");
+  assert.match(source, /class CardAspectRatioController/);
+  assert.match(source, /ratio: this\.aspectRatio/);
+  assert.match(source, /new ResizeObserver/);
+});

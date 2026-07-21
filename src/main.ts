@@ -1,0 +1,323 @@
+import {
+  ItemView,
+  MarkdownRenderChild,
+  Notice,
+  Plugin,
+  TFile,
+  normalizePath,
+} from "obsidian";
+import { CARD_BLOCK_LANGUAGE, decodeCard, encodeCard, isHttpUrl, stableHash, type LinkCardData } from "./card";
+import type { CanvasInternal, CanvasViewInternal, Point } from "./canvas";
+import { extensionFor, loadPage, type DownloadedImage } from "./metadata";
+import {
+  DEFAULT_SETTINGS,
+  FreeformLinkCardsSettingTab,
+  type FreeformLinkCardsSettings,
+} from "./settings";
+
+export default class FreeformLinkCardsPlugin extends Plugin {
+  settings: FreeformLinkCardsSettings = DEFAULT_SETTINGS;
+  private pending = false;
+
+  async onload(): Promise<void> {
+    await this.loadSettings();
+    this.addSettingTab(new FreeformLinkCardsSettingTab(this.app, this));
+    this.registerMarkdownCodeBlockProcessor(CARD_BLOCK_LANGUAGE, (source, element, context) => {
+      const aspectRatio = this.renderCard(source, element);
+      if (aspectRatio) context.addChild(new CardAspectRatioController(
+        element,
+        aspectRatio,
+        (nodeElement) => this.findCanvasNode(nodeElement),
+      ));
+    });
+
+    this.addCommand({
+      id: "create-card-from-clipboard",
+      name: "Create link card from clipboard",
+      checkCallback: (checking) => {
+        const canvas = this.currentCanvas();
+        if (!canvas || canvas.readonly) return false;
+        if (!checking) void this.createFromClipboard(canvas);
+        return true;
+      },
+    });
+
+    const pasteHandler = (event: ClipboardEvent): void => this.handlePaste(event);
+    document.addEventListener("paste", pasteHandler, true);
+    this.register(() => document.removeEventListener("paste", pasteHandler, true));
+  }
+
+  async loadSettings(): Promise<void> {
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData() as Partial<FreeformLinkCardsSettings>);
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.settings);
+  }
+
+  private currentCanvas(): CanvasInternal | null {
+    const view = this.app.workspace.getActiveViewOfType(ItemView);
+    if (!view || view.getViewType() !== "canvas") return null;
+    return (view as CanvasViewInternal).canvas ?? null;
+  }
+
+  private handlePaste(event: ClipboardEvent): void {
+    if (!this.settings.autoConvertPaste || this.pending || event.defaultPrevented) return;
+    const canvas = this.currentCanvas();
+    if (!canvas || canvas.readonly) return;
+    if (Array.from(canvas.selection ?? []).some((node) => node.isEditing)) return;
+    const target = event.target;
+    if (!(target instanceof Element) || !target.closest(".canvas-wrapper")) return;
+    if (target.closest("input, textarea, [contenteditable=true], .cm-editor")) return;
+
+    const text = event.clipboardData?.getData("text/plain").trim() ?? "";
+    if (!isHttpUrl(text)) return;
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void this.createCard(text, canvas, canvas.pointer ?? canvas.posCenter());
+  }
+
+  private async createFromClipboard(canvas: CanvasInternal): Promise<void> {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (!isHttpUrl(text)) {
+        new Notice("Clipboard does not contain a single web URL.");
+        return;
+      }
+      await this.createCard(text, canvas, canvas.posCenter());
+    } catch {
+      new Notice("Could not read the clipboard.");
+    }
+  }
+
+  private async createCard(url: string, canvas: CanvasInternal, position: Point): Promise<void> {
+    if (this.pending) return;
+    this.pending = true;
+    const notice = new Notice("Creating Freeform link card…", 0);
+    try {
+      const { metadata, image } = await loadPage(url, this.settings.maxImageCandidates);
+      const imagePath = image ? await this.saveImage(url, metadata.domain, image) : undefined;
+      const card: LinkCardData = {
+        version: 1,
+        url,
+        title: metadata.title,
+        domain: metadata.domain,
+        image: imagePath,
+        imageWidth: image?.width,
+        imageHeight: image?.height,
+      };
+      const width = this.settings.cardWidth;
+      const imageHeight = image
+        ? Math.max(170, Math.min(520, Math.round(width * image.height / image.width)))
+        : 120;
+      const height = imageHeight + 88;
+      const aspectRatio = width / height;
+      const node = canvas.createTextNode({
+        pos: position,
+        position: "center",
+        size: { width, height },
+        text: encodeCard({
+          ...card,
+          aspectRatio,
+          footerRatio: 88 / height,
+        }),
+        focus: false,
+      });
+      node.setData({ ...node.getData(), ratio: aspectRatio }, false);
+      canvas.selectOnly(node);
+      canvas.requestSave();
+      notice.setMessage("Link card created.");
+      window.setTimeout(() => notice.hide(), 1200);
+    } catch (error) {
+      console.error("Freeform Link Cards: failed to create card", error);
+      notice.setMessage("Could not create a preview for this URL.");
+      window.setTimeout(() => notice.hide(), 3500);
+    } finally {
+      this.pending = false;
+    }
+  }
+
+  private async ensureFolder(path: string): Promise<void> {
+    const parts = normalizePath(path).split("/").filter(Boolean);
+    let current = "";
+    for (const part of parts) {
+      current = current ? `${current}/${part}` : part;
+      if (!this.app.vault.getAbstractFileByPath(current)) await this.app.vault.createFolder(current);
+    }
+  }
+
+  private async saveImage(pageUrl: string, domain: string, image: DownloadedImage): Promise<string> {
+    const folder = normalizePath(this.settings.assetsFolder);
+    await this.ensureFolder(folder);
+    const safeDomain = domain.replace(/[^a-zA-Z0-9.-]+/g, "-").replace(/^-+|-+$/g, "") || "link";
+    const extension = extensionFor(image.contentType, image.url);
+    const path = normalizePath(`${folder}/${safeDomain}-${stableHash(pageUrl)}.${extension}`);
+    const existing = this.app.vault.getAbstractFileByPath(path);
+    if (existing instanceof TFile) await this.app.vault.modifyBinary(existing, image.bytes);
+    else await this.app.vault.createBinary(path, image.bytes);
+    return path;
+  }
+
+  private renderCard(source: string, element: HTMLElement): number | null {
+    const data = decodeCard(source);
+    element.empty();
+    element.addClass("freeform-link-card-host");
+    if (!data) {
+      element.createEl("div", { cls: "freeform-link-card-error", text: "Invalid Freeform link card data" });
+      return null;
+    }
+
+    const defaultImageHeight = data.imageWidth && data.imageHeight
+      ? Math.max(170, Math.min(520, Math.round(this.settings.cardWidth * data.imageHeight / data.imageWidth)))
+      : 120;
+    const defaultHeight = defaultImageHeight + 88;
+    const aspectRatio = data.aspectRatio ?? this.settings.cardWidth / defaultHeight;
+    const footerRatio = data.footerRatio ?? 88 / defaultHeight;
+
+    const card = element.createEl("a", {
+      cls: `freeform-link-card${data.image ? "" : " freeform-link-card--no-image"}`,
+      attr: { href: data.url, "aria-label": `Open ${data.title}`, draggable: "false" },
+    });
+    card.style.setProperty("--freeform-footer-height", `${footerRatio * 100}%`);
+    card.draggable = false;
+    card.addEventListener("dragstart", (event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+    card.addEventListener("click", (event) => {
+      event.preventDefault();
+      window.open(data.url, "_blank", "noopener,noreferrer");
+    });
+
+    if (data.image) {
+      const file = this.app.vault.getAbstractFileByPath(data.image);
+      if (file instanceof TFile) {
+        const image = card.createEl("img", {
+          cls: "freeform-link-card__image",
+          attr: { src: this.app.vault.getResourcePath(file), alt: "", draggable: "false" },
+        });
+        image.draggable = false;
+        image.addEventListener("load", () => this.applyImageColor(image, card), { once: true });
+      } else {
+        card.addClass("freeform-link-card--no-image");
+      }
+    }
+
+    const footer = card.createEl("span", { cls: "freeform-link-card__footer" });
+    footer.createEl("span", { cls: "freeform-link-card__title", text: data.title });
+    footer.createEl("span", { cls: "freeform-link-card__domain", text: data.domain });
+    return aspectRatio;
+  }
+
+  private findCanvasNode(nodeElement: HTMLElement): { node: import("./canvas").CanvasNode; canvas: CanvasInternal } | null {
+    for (const leaf of this.app.workspace.getLeavesOfType("canvas")) {
+      const canvas = (leaf.view as CanvasViewInternal).canvas;
+      for (const node of canvas?.nodes?.values() ?? []) {
+        if (node.nodeEl === nodeElement) return { node, canvas };
+      }
+    }
+    return null;
+  }
+
+  private applyImageColor(image: HTMLImageElement, card: HTMLElement): void {
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 32;
+      canvas.height = 16;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) return;
+      context.drawImage(image, 0, image.naturalHeight * 0.55, image.naturalWidth, image.naturalHeight * 0.45, 0, 0, 32, 16);
+      const pixels = context.getImageData(0, 0, 32, 16).data;
+      let red = 0;
+      let green = 0;
+      let blue = 0;
+      let count = 0;
+      for (let index = 0; index < pixels.length; index += 16) {
+        if (pixels[index + 3] < 128) continue;
+        red += pixels[index];
+        green += pixels[index + 1];
+        blue += pixels[index + 2];
+        count += 1;
+      }
+      if (!count) return;
+      red = Math.round(red / count);
+      green = Math.round(green / count);
+      blue = Math.round(blue / count);
+      const luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
+      const factor = luminance > 0.72 ? 0.78 : luminance < 0.22 ? 1.35 : 0.92;
+      red = Math.max(0, Math.min(255, Math.round(red * factor)));
+      green = Math.max(0, Math.min(255, Math.round(green * factor)));
+      blue = Math.max(0, Math.min(255, Math.round(blue * factor)));
+      card.style.setProperty("--freeform-card-color", `rgb(${red} ${green} ${blue})`);
+      const adjustedLuminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
+      card.style.setProperty("--freeform-card-text", adjustedLuminance > 0.62 ? "#171717" : "#fff");
+      card.style.setProperty("--freeform-card-muted", adjustedLuminance > 0.62 ? "rgb(23 23 23 / 0.62)" : "rgb(255 255 255 / 0.68)");
+    } catch {
+      // The neutral fallback remains readable if a platform disallows canvas sampling.
+    }
+  }
+}
+
+class CardAspectRatioController extends MarkdownRenderChild {
+  private observer: ResizeObserver | null = null;
+  private frame: number | null = null;
+  private previousSize: { width: number; height: number } | null = null;
+  private applying = false;
+
+  constructor(
+    containerEl: HTMLElement,
+    private readonly aspectRatio: number,
+    private readonly resolveNode: (element: HTMLElement) => { node: import("./canvas").CanvasNode; canvas: CanvasInternal } | null,
+  ) {
+    super(containerEl);
+  }
+
+  onload(): void {
+    const nodeElement = this.containerEl.closest<HTMLElement>(".canvas-node");
+    if (!nodeElement || !Number.isFinite(this.aspectRatio) || this.aspectRatio <= 0) return;
+
+    this.previousSize = { width: nodeElement.offsetWidth, height: nodeElement.offsetHeight };
+    this.observer = new ResizeObserver(() => {
+      if (this.frame !== null) cancelAnimationFrame(this.frame);
+      this.frame = requestAnimationFrame(() => this.enforceRatio(nodeElement));
+    });
+    this.observer.observe(nodeElement);
+  }
+
+  onunload(): void {
+    this.observer?.disconnect();
+    if (this.frame !== null) cancelAnimationFrame(this.frame);
+  }
+
+  private enforceRatio(nodeElement: HTMLElement): void {
+    this.frame = null;
+    const width = nodeElement.offsetWidth;
+    const height = nodeElement.offsetHeight;
+    if (!width || !height) return;
+    if (this.applying) {
+      this.applying = false;
+      this.previousSize = { width, height };
+      return;
+    }
+
+    const previous = this.previousSize ?? { width, height };
+    this.previousSize = { width, height };
+    if (Math.abs(width / height - this.aspectRatio) / this.aspectRatio < 0.004) return;
+
+    const resolved = this.resolveNode(nodeElement);
+    if (!resolved) return;
+    const widthDelta = Math.abs(width - previous.width) / Math.max(previous.width, 1);
+    const heightDelta = Math.abs(height - previous.height) / Math.max(previous.height, 1);
+    const targetWidth = widthDelta >= heightDelta ? width : height * this.aspectRatio;
+    const targetHeight = widthDelta >= heightDelta ? width / this.aspectRatio : height;
+    this.applying = true;
+    resolved.node.setData({
+      ...resolved.node.getData(),
+      width: Math.round(targetWidth),
+      height: Math.round(targetHeight),
+      ratio: this.aspectRatio,
+    }, false);
+    resolved.canvas.requestSave();
+  }
+}

@@ -1,0 +1,124 @@
+.freeform-link-card {
+  --freeform-card-color: #676b61;
+  --freeform-card-text: #fff;
+  --freeform-card-muted: rgb(255 255 255 / 0.68);
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--freeform-card-text);
+  background: var(--freeform-card-color);
+  border-radius: 14px;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.18), 0 8px 22px rgb(0 0 0 / 0.10);
+  text-decoration: none !important;
+  transform: translateZ(0);
+  transition: box-shadow 120ms ease, transform 120ms ease;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.freeform-link-card:hover {
+  color: var(--freeform-card-text);
+  box-shadow: 0 4px 9px rgb(0 0 0 / 0.2), 0 11px 28px rgb(0 0 0 / 0.14);
+  transform: translateY(-1px);
+}
+
+.freeform-link-card__image {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
+  object-fit: contain;
+  background: var(--background-secondary);
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.freeform-link-card__footer {
+  display: flex;
+  min-height: 0;
+  box-sizing: border-box;
+  flex: 0 0 var(--freeform-footer-height, 22%);
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 11px 16px 12px;
+  color: var(--freeform-card-text);
+  background: var(--freeform-card-color);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-interface);
+}
+
+.freeform-link-card__title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.05;
+  letter-spacing: -0.012em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.freeform-link-card__domain {
+  overflow: hidden;
+  color: var(--freeform-card-muted);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.freeform-link-card--no-image {
+  background: linear-gradient(145deg, #7a7d75, #4d514b);
+}
+
+.freeform-link-card--no-image .freeform-link-card__footer {
+  min-height: 100%;
+  flex-basis: 100%;
+}
+
+.canvas-node:has(.freeform-link-card) .canvas-node-container {
+  overflow: visible;
+  border: 0 !important;
+  border-radius: 14px;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.canvas-node:has(.freeform-link-card) .canvas-node-content,
+.canvas-node:has(.freeform-link-card) .markdown-embed,
+.canvas-node:has(.freeform-link-card) .markdown-preview-view,
+.canvas-node:has(.freeform-link-card) .markdown-preview-sizer {
+  height: 100%;
+  min-height: 0 !important;
+  box-sizing: border-box;
+  overflow: visible !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+}
+
+.canvas-node:has(.freeform-link-card) .markdown-preview-pusher {
+  display: none;
+}
+
+.canvas-node:has(.freeform-link-card) .el-pre:has(.freeform-link-card),
+.canvas-node:has(.freeform-link-card) .freeform-link-card-host,
+.canvas-node:has(.freeform-link-card) .block-language-freeform-link-card {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.canvas-node.is-selected:has(.freeform-link-card) .freeform-link-card {
+  box-shadow: 0 0 0 3px var(--interactive-accent), 0 7px 24px rgb(0 0 0 / 0.18);
+}
+
+.freeform-link-card-error {
+  padding: 12px;
+  color: var(--text-error);
+}
