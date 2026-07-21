@@ -8,8 +8,6 @@ import {
 } from "obsidian";
 import {
   CARD_BLOCK_LANGUAGE,
-  cardSizeFromHeight,
-  cardSizeFromWidth,
   decodeCard,
   encodeCard,
   isHttpUrl,
@@ -285,12 +283,13 @@ interface CardLayout {
 class CardAspectRatioController extends MarkdownRenderChild {
   private observer: ResizeObserver | null = null;
   private frame: number | null = null;
-  private settleTimer: number | null = null;
-  private previousSize: { width: number; height: number } | null = null;
   private nodeElement: HTMLElement | null = null;
   private footerElement: HTMLElement | null = null;
-  private stopPointerInteraction: (() => void) | null = null;
-  private interactionAxis: "width" | "height" | null = null;
+  private resolved: { node: import("./canvas").CanvasNode; canvas: CanvasInternal } | null = null;
+  private resizing = false;
+  private removeWindowListeners: (() => void) | null = null;
+  private setupTimer: number | null = null;
+  private setupAttempts = 0;
 
   constructor(
     containerEl: HTMLElement,
@@ -308,114 +307,80 @@ class CardAspectRatioController extends MarkdownRenderChild {
     this.nodeElement = nodeElement;
     this.footerElement = this.containerEl.querySelector<HTMLElement>(".freeform-link-card__footer");
     nodeElement.addClass("freeform-link-card-node");
-    this.previousSize = { width: nodeElement.offsetWidth, height: nodeElement.offsetHeight };
+    this.setupNode(nodeElement);
+  }
+
+  private setupNode(nodeElement: HTMLElement): void {
+    this.resolved = this.resolveNode(nodeElement);
+    if (!this.resolved) {
+      if (this.setupAttempts >= 20) return;
+      this.setupAttempts += 1;
+      this.setupTimer = nodeElement.win.setTimeout(() => this.setupNode(nodeElement), 50);
+      return;
+    }
+
+    this.resolved.node.aspectRatio = this.resolved.node.width / this.resolved.node.height;
     const ResizeObserverClass = (nodeElement.win as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver;
     const observer = new ResizeObserverClass(() => {
-      this.scheduleEnforcement(nodeElement, this.interactionAxis ?? undefined);
+      if (!this.resizing) this.scheduleReconcile();
     });
     this.observer = observer;
-    observer.observe(nodeElement);
     if (this.footerElement) observer.observe(this.footerElement);
-    this.registerDomEvent(nodeElement, "pointerdown", (event) => this.watchPointerInteraction(nodeElement, event), { capture: true });
-    this.scheduleEnforcement(nodeElement, "width");
+
+    const pointerDown = (event: PointerEvent): void => {
+      const target = event.target;
+      const resizer = target instanceof Element ? target.closest(".canvas-node-resizer") : null;
+      if (resizer && this.resolved?.canvas.selection?.has(this.resolved.node)) this.resizing = true;
+    };
+    const pointerFinish = (): void => {
+      if (!this.resizing) return;
+      this.resizing = false;
+      nodeElement.win.setTimeout(() => this.scheduleReconcile(), 0);
+    };
+    nodeElement.win.addEventListener("pointerdown", pointerDown, true);
+    nodeElement.win.addEventListener("pointerup", pointerFinish, true);
+    nodeElement.win.addEventListener("pointercancel", pointerFinish, true);
+    this.removeWindowListeners = () => {
+      nodeElement.win.removeEventListener("pointerdown", pointerDown, true);
+      nodeElement.win.removeEventListener("pointerup", pointerFinish, true);
+      nodeElement.win.removeEventListener("pointercancel", pointerFinish, true);
+    };
+    this.scheduleReconcile();
   }
 
   onunload(): void {
     this.observer?.disconnect();
-    this.stopPointerInteraction?.();
+    this.removeWindowListeners?.();
+    if (this.resolved) this.resolved.node.aspectRatio = 0;
     this.nodeElement?.removeClass("freeform-link-card-node");
-    if (this.settleTimer !== null && this.nodeElement) this.nodeElement.win.clearTimeout(this.settleTimer);
+    if (this.setupTimer !== null && this.nodeElement) this.nodeElement.win.clearTimeout(this.setupTimer);
     if (this.frame !== null && this.nodeElement) this.nodeElement.win.cancelAnimationFrame(this.frame);
   }
 
-  private watchPointerInteraction(nodeElement: HTMLElement, startEvent: PointerEvent): void {
-    const target = startEvent.target;
-    const resizer = target instanceof Element ? target.closest<HTMLElement>(".canvas-node-resizer") : null;
-    if (!resizer) return;
-
-    this.stopPointerInteraction?.();
-    const startSize = { width: nodeElement.offsetWidth, height: nodeElement.offsetHeight };
-    const handle = resizer.dataset.resize ?? "";
-    this.interactionAxis = handle === "left" || handle === "right"
-      ? "width"
-      : handle === "top" || handle === "bottom"
-        ? "height"
-        : null;
-
-    const move = (event: PointerEvent): void => {
-      const widthChange = Math.abs(event.clientX - startEvent.clientX) / Math.max(startSize.width, 1);
-      const heightChange = Math.abs(event.clientY - startEvent.clientY) / Math.max(startSize.height, 1);
-      if (!this.interactionAxis && widthChange + heightChange > 0.002) {
-        this.interactionAxis = widthChange >= heightChange ? "width" : "height";
-      }
-      if (this.interactionAxis) this.scheduleEnforcement(nodeElement, this.interactionAxis);
-    };
-    const cleanup = (): void => {
-      nodeElement.win.removeEventListener("pointermove", move);
-      nodeElement.win.removeEventListener("pointerup", finish, true);
-      nodeElement.win.removeEventListener("pointercancel", finish, true);
-      this.stopPointerInteraction = null;
-    };
-    const finish = (): void => {
-      const finalAxis = this.interactionAxis ?? undefined;
-      cleanup();
-      if (this.settleTimer !== null) nodeElement.win.clearTimeout(this.settleTimer);
-      this.settleTimer = nodeElement.win.setTimeout(() => {
-        this.settleTimer = null;
-        this.scheduleEnforcement(nodeElement, finalAxis);
-        this.interactionAxis = null;
-      }, 0);
-    };
-    this.stopPointerInteraction = cleanup;
-    nodeElement.win.addEventListener("pointermove", move);
-    nodeElement.win.addEventListener("pointerup", finish, { capture: true, once: true });
-    nodeElement.win.addEventListener("pointercancel", finish, { capture: true, once: true });
+  private scheduleReconcile(): void {
+    if (!this.nodeElement) return;
+    if (this.frame !== null) this.nodeElement.win.cancelAnimationFrame(this.frame);
+    this.frame = this.nodeElement.win.requestAnimationFrame(() => this.reconcileSize());
   }
 
-  private scheduleEnforcement(nodeElement: HTMLElement, axis?: "width" | "height"): void {
-    if (this.frame !== null) nodeElement.win.cancelAnimationFrame(this.frame);
-    this.frame = nodeElement.win.requestAnimationFrame(() => this.enforceRatio(nodeElement, axis));
-  }
-
-  private enforceRatio(nodeElement: HTMLElement, axis?: "width" | "height"): void {
+  private reconcileSize(): void {
     this.frame = null;
-    const width = nodeElement.offsetWidth;
-    const height = nodeElement.offsetHeight;
-    if (!width || !height) return;
+    const resolved = this.resolved;
+    if (!resolved || this.resizing) return;
 
-    const previous = this.previousSize ?? { width, height };
-    this.previousSize = { width, height };
-    const resolved = this.resolveNode(nodeElement);
-    if (!resolved) return;
-    const widthDelta = Math.abs(width - previous.width) / Math.max(previous.width, 1);
-    const heightDelta = Math.abs(height - previous.height) / Math.max(previous.height, 1);
-    const resizeAxis = axis ?? (widthDelta >= heightDelta ? "width" : "height");
     const footerHeight = this.footerElement?.offsetHeight ?? 0;
     const imageAspectRatio = this.layout.imageAspectRatio;
-    const target = imageAspectRatio
-      ? resizeAxis === "width"
-        ? cardSizeFromWidth(width, imageAspectRatio, footerHeight)
-        : cardSizeFromHeight(height, imageAspectRatio, footerHeight)
-      : resizeAxis === "width"
-        ? { width, height: width / this.layout.fallbackAspectRatio }
-        : { width: height * this.layout.fallbackAspectRatio, height };
-    const targetWidth = Math.round(target.width);
-    const targetHeight = Math.round(target.height);
-    const currentData = resolved.node.getData();
-    const nextData = { ...currentData };
-    delete nextData.ratio;
-    if (
-      Math.abs(width - targetWidth) <= 1
-      && Math.abs(height - targetHeight) <= 1
-      && !("ratio" in currentData)
-    ) return;
+    const width = resolved.node.width;
+    const targetHeight = Math.round(imageAspectRatio
+      ? width / imageAspectRatio + footerHeight
+      : width / this.layout.fallbackAspectRatio);
+    if (!width || !targetHeight) return;
 
-    this.previousSize = { width: targetWidth, height: targetHeight };
-    resolved.node.setData({
-      ...nextData,
-      width: Math.round(targetWidth),
-      height: Math.round(targetHeight),
-    }, false);
+    if (Math.abs(resolved.node.height - targetHeight) > 1) {
+      resolved.node.resize({ width, height: targetHeight });
+      resolved.node.render();
+    }
+    resolved.node.aspectRatio = width / targetHeight;
     resolved.canvas.requestSave();
   }
 }

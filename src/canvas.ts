@@ -12,15 +12,21 @@ export interface Size {
 
 export interface CanvasNode {
   nodeEl: HTMLElement;
+  width: number;
+  height: number;
+  aspectRatio: number;
+  isEditing?: boolean;
   getData(): Record<string, unknown>;
   setData(data: Record<string, unknown>, addHistory?: boolean): void;
+  resize(size: Size): void;
+  render(): void;
 }
 
 export interface CanvasInternal {
   nodes?: Map<string, CanvasNode>;
   pointer?: Point;
   readonly?: boolean;
-  selection?: Set<{ isEditing?: boolean }>;
+  selection?: Set<CanvasNode>;
   posCenter(): Point;
   createTextNode(options: {
     pos: Point;

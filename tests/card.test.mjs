@@ -48,13 +48,11 @@ test("cards enforce the image ratio from every Canvas resize handle", async () =
   assert.match(source, /class CardAspectRatioController/);
   assert.match(source, /imageAspectRatio/);
   assert.match(source, /new ResizeObserver/);
-  assert.match(source, /watchPointerInteraction/);
-  assert.match(source, /addEventListener\("pointermove"/);
-  assert.match(source, /interactionAxis/);
+  assert.match(source, /node\.aspectRatio =/);
+  assert.match(source, /node\.resize/);
+  assert.match(source, /node\.render/);
   assert.match(source, /\.canvas-node-resizer/);
-  assert.match(source, /delete nextData\.ratio/);
-  assert.match(source, /cardSizeFromWidth/);
-  assert.match(source, /cardSizeFromHeight/);
+  assert.match(source, /addEventListener\("pointerup"/);
   assert.doesNotMatch(source, /private applying/);
   assert.doesNotMatch(source, /document\.createElement/);
 });

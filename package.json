@@ -1,6 +1,6 @@
 {
   "name": "freeform-link-cards",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Apple Freeform-style local link previews for Obsidian Canvas.",
   "main": "main.js",
   "type": "module",
