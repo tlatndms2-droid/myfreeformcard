@@ -19,6 +19,10 @@ test("styles contain the Freeform card and Canvas integration hooks", async () =
   assert.match(css, /\.canvas-node\.freeform-link-card-node/);
   assert.doesNotMatch(css, /:has\(/);
   assert.doesNotMatch(css, /!important/);
+  assert.match(css, /\.markdown-preview-view::before/);
+  assert.match(css, /\.markdown-preview-view::after/);
+  assert.match(css, /content:\s*none/);
+  assert.doesNotMatch(css, /freeform-link-card-node\.is-selected/);
   assert.match(css, /border-radius:\s*14px/);
   assert.match(css, /-webkit-user-drag:\s*none/);
   assert.match(css, /object-fit:\s*contain/);

@@ -88,7 +88,6 @@
 
 .canvas-node.freeform-link-card-node .canvas-node-content,
 .canvas-node.freeform-link-card-node .markdown-embed,
-.canvas-node.freeform-link-card-node .markdown-preview-view,
 .canvas-node.freeform-link-card-node .markdown-preview-sizer {
   height: 100%;
   min-height: 0;
@@ -97,6 +96,19 @@
   padding: 0;
   margin: 0;
   background: transparent;
+}
+
+.canvas-node.freeform-link-card-node .canvas-node-content.markdown-embed > .markdown-embed-content > .markdown-preview-view {
+  height: 100%;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+}
+
+.canvas-node.freeform-link-card-node .canvas-node-content.markdown-embed > .markdown-embed-content > .markdown-preview-view::before,
+.canvas-node.freeform-link-card-node .canvas-node-content.markdown-embed > .markdown-embed-content > .markdown-preview-view::after {
+  display: none;
+  content: none;
 }
 
 .canvas-node.freeform-link-card-node .markdown-preview-pusher {
@@ -112,8 +124,9 @@
   padding: 0;
 }
 
-.canvas-node.freeform-link-card-node.is-selected .freeform-link-card {
-  box-shadow: 0 0 0 3px var(--interactive-accent), 0 7px 24px rgb(0 0 0 / 0.18);
+.canvas-node.freeform-link-card-node .markdown-preview-sizer {
+  max-width: none;
+  flex: 1 1 auto;
 }
 
 .freeform-link-card-error {
