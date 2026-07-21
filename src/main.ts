@@ -6,7 +6,16 @@ import {
   TFile,
   normalizePath,
 } from "obsidian";
-import { CARD_BLOCK_LANGUAGE, decodeCard, encodeCard, isHttpUrl, stableHash, type LinkCardData } from "./card";
+import {
+  CARD_BLOCK_LANGUAGE,
+  cardSizeFromHeight,
+  cardSizeFromWidth,
+  decodeCard,
+  encodeCard,
+  isHttpUrl,
+  stableHash,
+  type LinkCardData,
+} from "./card";
 import type { CanvasInternal, CanvasViewInternal, Point } from "./canvas";
 import { extensionFor, loadPage, type DownloadedImage } from "./metadata";
 import {
@@ -23,10 +32,10 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     await this.loadSettings();
     this.addSettingTab(new FreeformLinkCardsSettingTab(this.app, this));
     this.registerMarkdownCodeBlockProcessor(CARD_BLOCK_LANGUAGE, (source, element, context) => {
-      const aspectRatio = this.renderCard(source, element);
-      if (aspectRatio) context.addChild(new CardAspectRatioController(
+      const layout = this.renderCard(source, element);
+      if (layout) context.addChild(new CardAspectRatioController(
         element,
-        aspectRatio,
+        layout,
         (nodeElement) => this.findCanvasNode(nodeElement),
       ));
     });
@@ -106,10 +115,11 @@ export default class FreeformLinkCardsPlugin extends Plugin {
         image: imagePath,
         imageWidth: image?.width,
         imageHeight: image?.height,
+        imageAspectRatio: image ? image.width / image.height : undefined,
       };
       const width = this.settings.cardWidth;
       const imageHeight = image
-        ? Math.max(170, Math.min(520, Math.round(width * image.height / image.width)))
+        ? Math.round(width * image.height / image.width)
         : 120;
       const height = imageHeight + 88;
       const aspectRatio = width / height;
@@ -123,7 +133,6 @@ export default class FreeformLinkCardsPlugin extends Plugin {
         }),
         focus: false,
       });
-      node.setData({ ...node.getData(), ratio: aspectRatio }, false);
       canvas.selectOnly(node);
       canvas.requestSave();
       notice.setMessage("Link card created.");
@@ -158,7 +167,7 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     return path;
   }
 
-  private renderCard(source: string, element: HTMLElement): number | null {
+  private renderCard(source: string, element: HTMLElement): CardLayout | null {
     const data = decodeCard(source);
     element.empty();
     element.addClass("freeform-link-card-host");
@@ -168,10 +177,12 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     }
 
     const defaultImageHeight = data.imageWidth && data.imageHeight
-      ? Math.max(170, Math.min(520, Math.round(this.settings.cardWidth * data.imageHeight / data.imageWidth)))
+      ? Math.round(this.settings.cardWidth * data.imageHeight / data.imageWidth)
       : 120;
     const defaultHeight = defaultImageHeight + 88;
     const aspectRatio = data.aspectRatio ?? this.settings.cardWidth / defaultHeight;
+    const imageAspectRatio = data.imageAspectRatio
+      ?? (data.imageWidth && data.imageHeight ? data.imageWidth / data.imageHeight : null);
 
     const card = createEl("a", {
       cls: `freeform-link-card${data.image ? "" : " freeform-link-card--no-image"}`,
@@ -201,6 +212,7 @@ export default class FreeformLinkCardsPlugin extends Plugin {
           parent: card,
         });
         image.draggable = false;
+        if (imageAspectRatio) image.style.aspectRatio = String(imageAspectRatio);
         image.addEventListener("load", () => this.applyImageColor(image, card), { once: true });
       } else {
         card.addClass("freeform-link-card--no-image");
@@ -210,7 +222,10 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     const footer = card.createSpan({ cls: "freeform-link-card__footer" });
     footer.createSpan({ cls: "freeform-link-card__title", text: data.title });
     footer.createSpan({ cls: "freeform-link-card__domain", text: data.domain });
-    return aspectRatio;
+    return {
+      imageAspectRatio: card.hasClass("freeform-link-card--no-image") ? null : imageAspectRatio,
+      fallbackAspectRatio: aspectRatio,
+    };
   }
 
   private findCanvasNode(nodeElement: HTMLElement): { node: import("./canvas").CanvasNode; canvas: CanvasInternal } | null {
@@ -262,18 +277,24 @@ export default class FreeformLinkCardsPlugin extends Plugin {
   }
 }
 
+interface CardLayout {
+  imageAspectRatio: number | null;
+  fallbackAspectRatio: number;
+}
+
 class CardAspectRatioController extends MarkdownRenderChild {
   private observer: ResizeObserver | null = null;
   private frame: number | null = null;
   private settleTimer: number | null = null;
   private previousSize: { width: number; height: number } | null = null;
   private nodeElement: HTMLElement | null = null;
+  private footerElement: HTMLElement | null = null;
   private stopPointerInteraction: (() => void) | null = null;
   private interactionAxis: "width" | "height" | null = null;
 
   constructor(
     containerEl: HTMLElement,
-    private readonly aspectRatio: number,
+    private readonly layout: CardLayout,
     private readonly resolveNode: (element: HTMLElement) => { node: import("./canvas").CanvasNode; canvas: CanvasInternal } | null,
   ) {
     super(containerEl);
@@ -281,9 +302,11 @@ class CardAspectRatioController extends MarkdownRenderChild {
 
   onload(): void {
     const nodeElement = this.containerEl.closest<HTMLElement>(".canvas-node");
-    if (!nodeElement || !Number.isFinite(this.aspectRatio) || this.aspectRatio <= 0) return;
+    const ratio = this.layout.imageAspectRatio ?? this.layout.fallbackAspectRatio;
+    if (!nodeElement || !Number.isFinite(ratio) || ratio <= 0) return;
 
     this.nodeElement = nodeElement;
+    this.footerElement = this.containerEl.querySelector<HTMLElement>(".freeform-link-card__footer");
     nodeElement.addClass("freeform-link-card-node");
     this.previousSize = { width: nodeElement.offsetWidth, height: nodeElement.offsetHeight };
     const ResizeObserverClass = (nodeElement.win as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver;
@@ -292,7 +315,9 @@ class CardAspectRatioController extends MarkdownRenderChild {
     });
     this.observer = observer;
     observer.observe(nodeElement);
+    if (this.footerElement) observer.observe(this.footerElement);
     this.registerDomEvent(nodeElement, "pointerdown", (event) => this.watchPointerInteraction(nodeElement, event), { capture: true });
+    this.scheduleEnforcement(nodeElement, "width");
   }
 
   onunload(): void {
@@ -304,9 +329,18 @@ class CardAspectRatioController extends MarkdownRenderChild {
   }
 
   private watchPointerInteraction(nodeElement: HTMLElement, startEvent: PointerEvent): void {
+    const target = startEvent.target;
+    const resizer = target instanceof Element ? target.closest<HTMLElement>(".canvas-node-resizer") : null;
+    if (!resizer) return;
+
     this.stopPointerInteraction?.();
     const startSize = { width: nodeElement.offsetWidth, height: nodeElement.offsetHeight };
-    this.interactionAxis = null;
+    const handle = resizer.dataset.resize ?? "";
+    this.interactionAxis = handle === "left" || handle === "right"
+      ? "width"
+      : handle === "top" || handle === "bottom"
+        ? "height"
+        : null;
 
     const move = (event: PointerEvent): void => {
       const widthChange = Math.abs(event.clientX - startEvent.clientX) / Math.max(startSize.width, 1);
@@ -314,7 +348,7 @@ class CardAspectRatioController extends MarkdownRenderChild {
       if (!this.interactionAxis && widthChange + heightChange > 0.002) {
         this.interactionAxis = widthChange >= heightChange ? "width" : "height";
       }
-      if (this.interactionAxis) this.enforceRatio(nodeElement, this.interactionAxis);
+      if (this.interactionAxis) this.scheduleEnforcement(nodeElement, this.interactionAxis);
     };
     const cleanup = (): void => {
       nodeElement.win.removeEventListener("pointermove", move);
@@ -351,20 +385,36 @@ class CardAspectRatioController extends MarkdownRenderChild {
 
     const previous = this.previousSize ?? { width, height };
     this.previousSize = { width, height };
-    if (Math.abs(width / height - this.aspectRatio) / this.aspectRatio < 0.004) return;
-
     const resolved = this.resolveNode(nodeElement);
     if (!resolved) return;
     const widthDelta = Math.abs(width - previous.width) / Math.max(previous.width, 1);
     const heightDelta = Math.abs(height - previous.height) / Math.max(previous.height, 1);
     const resizeAxis = axis ?? (widthDelta >= heightDelta ? "width" : "height");
-    const targetWidth = resizeAxis === "width" ? width : height * this.aspectRatio;
-    const targetHeight = resizeAxis === "width" ? width / this.aspectRatio : height;
+    const footerHeight = this.footerElement?.offsetHeight ?? 0;
+    const imageAspectRatio = this.layout.imageAspectRatio;
+    const target = imageAspectRatio
+      ? resizeAxis === "width"
+        ? cardSizeFromWidth(width, imageAspectRatio, footerHeight)
+        : cardSizeFromHeight(height, imageAspectRatio, footerHeight)
+      : resizeAxis === "width"
+        ? { width, height: width / this.layout.fallbackAspectRatio }
+        : { width: height * this.layout.fallbackAspectRatio, height };
+    const targetWidth = Math.round(target.width);
+    const targetHeight = Math.round(target.height);
+    const currentData = resolved.node.getData();
+    const nextData = { ...currentData };
+    delete nextData.ratio;
+    if (
+      Math.abs(width - targetWidth) <= 1
+      && Math.abs(height - targetHeight) <= 1
+      && !("ratio" in currentData)
+    ) return;
+
+    this.previousSize = { width: targetWidth, height: targetHeight };
     resolved.node.setData({
-      ...resolved.node.getData(),
+      ...nextData,
       width: Math.round(targetWidth),
       height: Math.round(targetHeight),
-      ratio: this.aspectRatio,
     }, false);
     resolved.canvas.requestSave();
   }

@@ -6,7 +6,13 @@ export interface LinkCardData {
   image?: string;
   imageWidth?: number;
   imageHeight?: number;
+  imageAspectRatio?: number;
   aspectRatio?: number;
+}
+
+export interface CardSize {
+  width: number;
+  height: number;
 }
 
 export const CARD_BLOCK_LANGUAGE = "freeform-link-card";
@@ -42,4 +48,18 @@ export function stableHash(value: string): string {
     hash = Math.imul(hash, 0x01000193);
   }
   return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+export function cardSizeFromWidth(width: number, imageAspectRatio: number, footerHeight: number): CardSize {
+  return {
+    width,
+    height: width / imageAspectRatio + footerHeight,
+  };
+}
+
+export function cardSizeFromHeight(height: number, imageAspectRatio: number, footerHeight: number): CardSize {
+  return {
+    width: Math.max(height - footerHeight, 1) * imageAspectRatio,
+    height,
+  };
 }

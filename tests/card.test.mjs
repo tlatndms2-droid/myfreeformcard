@@ -26,6 +26,10 @@ test("styles contain the Freeform card and Canvas integration hooks", async () =
   assert.match(css, /border-radius:\s*14px/);
   assert.match(css, /-webkit-user-drag:\s*none/);
   assert.match(css, /object-fit:\s*contain/);
+  assert.match(css, /height:\s*auto/);
+  assert.match(css, /flex:\s*0 0 auto/);
+  assert.match(css, /\.markdown-embed-content/);
+  assert.match(css, /\.canvas-wrapper \.canvas-node\.freeform-link-card-node \.canvas-node-container/);
   assert.match(css, /\.freeform-link-card__footer[\s\S]*?flex:\s*0 0 auto/);
   assert.doesNotMatch(css, /--freeform-footer-height/);
 });
@@ -39,14 +43,18 @@ test("rendered links and images explicitly disable native dragging", async () =>
   assert.match(source, /card\.addEventListener\("click", \(event\) => \{\n\s+event\.preventDefault\(\);\n\s+\}\);/);
 });
 
-test("cards persist and enforce their aspect ratio", async () => {
+test("cards enforce the image ratio from every Canvas resize handle", async () => {
   const source = await (await import("node:fs/promises")).readFile(new URL("../src/main.ts", import.meta.url), "utf8");
   assert.match(source, /class CardAspectRatioController/);
-  assert.match(source, /ratio: this\.aspectRatio/);
+  assert.match(source, /imageAspectRatio/);
   assert.match(source, /new ResizeObserver/);
   assert.match(source, /watchPointerInteraction/);
   assert.match(source, /addEventListener\("pointermove"/);
   assert.match(source, /interactionAxis/);
+  assert.match(source, /\.canvas-node-resizer/);
+  assert.match(source, /delete nextData\.ratio/);
+  assert.match(source, /cardSizeFromWidth/);
+  assert.match(source, /cardSizeFromHeight/);
   assert.doesNotMatch(source, /private applying/);
   assert.doesNotMatch(source, /document\.createElement/);
 });
