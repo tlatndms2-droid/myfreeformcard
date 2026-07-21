@@ -26,13 +26,12 @@ test("styles contain the Freeform card and Canvas integration hooks", async () =
   assert.match(css, /border-radius:\s*14px/);
   assert.match(css, /-webkit-user-drag:\s*none/);
   assert.match(css, /object-fit:\s*contain/);
-  assert.match(css, /height:\s*auto/);
-  assert.match(css, /flex:\s*0 0 auto/);
+  assert.match(css, /grid-template-rows:\s*minmax\(0, 1fr\) var\(--freeform-footer-height\)/);
   assert.match(css, /\.markdown-embed-content/);
   assert.match(css, /\.canvas-node \.canvas-node-container\.freeform-link-card-container/);
   assert.match(css, /\.markdown-preview-view\.freeform-link-card-preview/);
-  assert.match(css, /\.freeform-link-card__footer[\s\S]*?flex:\s*0 0 auto/);
-  assert.doesNotMatch(css, /--freeform-footer-height/);
+  assert.match(css, /\.freeform-link-card__footer[\s\S]*?height:\s*var\(--freeform-footer-height\)/);
+  assert.match(css, /-webkit-line-clamp:\s*2/);
 });
 
 test("rendered links and images explicitly disable native dragging", async () => {
@@ -46,7 +45,7 @@ test("rendered links and images explicitly disable native dragging", async () =>
 
 test("cards enforce the image ratio from every Canvas resize handle", async () => {
   const source = await (await import("node:fs/promises")).readFile(new URL("../src/main.ts", import.meta.url), "utf8");
-  assert.match(source, /class CardAspectRatioController/);
+  assert.match(source, /reconcileCardSize/);
   assert.match(source, /imageAspectRatio/);
   assert.match(source, /new ResizeObserver/);
   assert.match(source, /node\.aspectRatio =/);
@@ -55,10 +54,11 @@ test("cards enforce the image ratio from every Canvas resize handle", async () =
   assert.match(source, /new MutationObserver/);
   assert.match(source, /querySelectorAll\("\.freeform-link-card-host"\)/);
   assert.doesNotMatch(source, /removeClass\("freeform-link-card-node"\)/);
-  assert.match(source, /node\.resize/);
+  assert.match(source, /node\.moveAndResize/);
   assert.match(source, /node\.render/);
   assert.match(source, /\.canvas-node-resizer/);
   assert.match(source, /addEventListener\("pointerup"/);
+  assert.match(source, /style\.minHeight = EMPTY_CANVAS_SIZER_HEIGHT/);
   assert.doesNotMatch(source, /private applying/);
   assert.doesNotMatch(source, /document\.createElement/);
 });

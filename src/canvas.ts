@@ -10,8 +10,12 @@ export interface Size {
   height: number;
 }
 
+export interface Rect extends Point, Size {}
+
 export interface CanvasNode {
   nodeEl: HTMLElement;
+  x: number;
+  y: number;
   width: number;
   height: number;
   aspectRatio: number;
@@ -19,6 +23,7 @@ export interface CanvasNode {
   getData(): Record<string, unknown>;
   setData(data: Record<string, unknown>, addHistory?: boolean): void;
   resize(size: Size): void;
+  moveAndResize(rect: Rect): void;
   render(): void;
 }
 

@@ -1,6 +1,5 @@
 import {
   ItemView,
-  MarkdownRenderChild,
   Notice,
   Plugin,
   TFile,
@@ -22,22 +21,22 @@ import {
   type FreeformLinkCardsSettings,
 } from "./settings";
 
+const CARD_FOOTER_HEIGHT = 88;
+const EMPTY_CANVAS_SIZER_HEIGHT = "0px";
+
 export default class FreeformLinkCardsPlugin extends Plugin {
   settings: FreeformLinkCardsSettings = DEFAULT_SETTINGS;
   private pending = false;
   private decorationFrame: number | null = null;
+  private cardResizeObserver: ResizeObserver | null = null;
+  private readonly observedCardNodes = new Set<HTMLElement>();
+  private readonly cardResizeFrames = new Map<HTMLElement, number>();
+  private readonly activeResizeDirections = new Map<HTMLElement, string>();
 
   async onload(): Promise<void> {
     await this.loadSettings();
     this.addSettingTab(new FreeformLinkCardsSettingTab(this.app, this));
-    this.registerMarkdownCodeBlockProcessor(CARD_BLOCK_LANGUAGE, (source, element, context) => {
-      const layout = this.renderCard(source, element);
-      if (layout) context.addChild(new CardAspectRatioController(
-        element,
-        layout,
-        (nodeElement) => this.findCanvasNode(nodeElement),
-      ));
-    });
+    this.registerMarkdownCodeBlockProcessor(CARD_BLOCK_LANGUAGE, (source, element) => this.renderCard(source, element));
 
     this.addCommand({
       id: "create-card-from-clipboard",
@@ -60,6 +59,32 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     this.register(() => {
       if (this.decorationFrame !== null) window.cancelAnimationFrame(this.decorationFrame);
     });
+    this.cardResizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target.instanceOf(HTMLElement)) this.scheduleCardReconcile(entry.target);
+      }
+    });
+    this.register(() => {
+      this.cardResizeObserver?.disconnect();
+      for (const [nodeElement, frame] of this.cardResizeFrames) nodeElement.win.cancelAnimationFrame(frame);
+      for (const nodeElement of this.observedCardNodes) {
+        const resolved = this.findCanvasNode(nodeElement);
+        if (resolved) resolved.node.aspectRatio = 0;
+      }
+      this.cardResizeFrames.clear();
+      this.observedCardNodes.clear();
+    });
+
+    const resizePointerDown = (event: PointerEvent): void => this.handleResizePointerDown(event);
+    const resizePointerFinish = (): void => this.handleResizePointerFinish();
+    document.addEventListener("pointerdown", resizePointerDown, true);
+    document.addEventListener("pointerup", resizePointerFinish, true);
+    document.addEventListener("pointercancel", resizePointerFinish, true);
+    this.register(() => {
+      document.removeEventListener("pointerdown", resizePointerDown, true);
+      document.removeEventListener("pointerup", resizePointerFinish, true);
+      document.removeEventListener("pointercancel", resizePointerFinish, true);
+    });
     this.scheduleCanvasDecoration();
   }
 
@@ -81,6 +106,15 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     if (this.decorationFrame !== null) window.cancelAnimationFrame(this.decorationFrame);
     this.decorationFrame = window.requestAnimationFrame(() => {
       this.decorationFrame = null;
+      for (const nodeElement of this.observedCardNodes) {
+        if (nodeElement.isConnected) continue;
+        this.cardResizeObserver?.unobserve(nodeElement);
+        const frame = this.cardResizeFrames.get(nodeElement);
+        if (frame !== undefined) nodeElement.win.cancelAnimationFrame(frame);
+        this.cardResizeFrames.delete(nodeElement);
+        this.activeResizeDirections.delete(nodeElement);
+        this.observedCardNodes.delete(nodeElement);
+      }
       const hosts: NodeListOf<Element> = document.querySelectorAll(".freeform-link-card-host");
       for (const candidate of Array.from(hosts)) {
         if (!candidate.instanceOf(HTMLElement)) continue;
@@ -89,8 +123,97 @@ export default class FreeformLinkCardsPlugin extends Plugin {
         canvasNode?.addClass("freeform-link-card-node");
         canvasNode?.querySelector<HTMLElement>(".canvas-node-container")?.addClass("freeform-link-card-container");
         host.closest<HTMLElement>(".markdown-preview-view")?.addClass("freeform-link-card-preview");
+        const sizer = host.closest<HTMLElement>(".markdown-preview-sizer");
+        if (sizer && sizer.style.minHeight !== EMPTY_CANVAS_SIZER_HEIGHT) {
+          sizer.style.minHeight = EMPTY_CANVAS_SIZER_HEIGHT;
+        }
+        if (canvasNode) {
+          if (!this.observedCardNodes.has(canvasNode)) {
+            this.observedCardNodes.add(canvasNode);
+            this.cardResizeObserver?.observe(canvasNode);
+          }
+          this.scheduleCardReconcile(canvasNode);
+        }
       }
     });
+  }
+
+  private handleResizePointerDown(event: PointerEvent): void {
+    const target = event.target;
+    const resizer = target instanceof Element ? target.closest(".canvas-node-resizer") : null;
+    if (!resizer) return;
+    const direction = resizer.getAttribute("data-resize") ?? "bottomright";
+    for (const leaf of this.app.workspace.getLeavesOfType("canvas")) {
+      const canvas = (leaf.view as CanvasViewInternal).canvas;
+      for (const node of canvas.selection ?? []) {
+        if (node.nodeEl.querySelector(".freeform-link-card")) {
+          this.activeResizeDirections.set(node.nodeEl, direction);
+        }
+      }
+    }
+  }
+
+  private handleResizePointerFinish(): void {
+    for (const nodeElement of this.activeResizeDirections.keys()) {
+      nodeElement.win.setTimeout(() => {
+        this.reconcileCardSize(nodeElement);
+        this.activeResizeDirections.delete(nodeElement);
+      }, 0);
+    }
+  }
+
+  private scheduleCardReconcile(nodeElement: HTMLElement): void {
+    const current = this.cardResizeFrames.get(nodeElement);
+    if (current !== undefined) nodeElement.win.cancelAnimationFrame(current);
+    const frame = nodeElement.win.requestAnimationFrame(() => {
+      this.cardResizeFrames.delete(nodeElement);
+      this.reconcileCardSize(nodeElement);
+    });
+    this.cardResizeFrames.set(nodeElement, frame);
+  }
+
+  private reconcileCardSize(nodeElement: HTMLElement): void {
+    const resolved = this.findCanvasNode(nodeElement);
+    const card = nodeElement.querySelector<HTMLElement>(".freeform-link-card");
+    const image = card?.querySelector<HTMLImageElement>(".freeform-link-card__image");
+    if (!resolved || !card || !image) return;
+
+    const sizer = card.closest<HTMLElement>(".markdown-preview-sizer");
+    if (sizer && sizer.style.minHeight !== EMPTY_CANVAS_SIZER_HEIGHT) {
+      sizer.style.minHeight = EMPTY_CANVAS_SIZER_HEIGHT;
+    }
+    const imageAspectRatio = Number(image.style.aspectRatio)
+      || (image.naturalWidth && image.naturalHeight ? image.naturalWidth / image.naturalHeight : 0);
+    if (!Number.isFinite(imageAspectRatio) || imageAspectRatio <= 0) return;
+
+    const node = resolved.node;
+    const footer = card.querySelector<HTMLElement>(".freeform-link-card__footer");
+    const footerHeight = footer?.offsetHeight || CARD_FOOTER_HEIGHT;
+    const direction = this.activeResizeDirections.get(nodeElement);
+    const verticalResize = direction === "top" || direction === "bottom";
+    const targetWidth = verticalResize
+      ? Math.round(Math.max(1, node.height - footerHeight) * imageAspectRatio)
+      : node.width;
+    const targetHeight = verticalResize
+      ? node.height
+      : Math.round(node.width / imageAspectRatio + footerHeight);
+    if (!targetWidth || !targetHeight) return;
+
+    const widthChanged = Math.abs(node.width - targetWidth) > 1;
+    const heightChanged = Math.abs(node.height - targetHeight) > 1;
+    if (widthChanged || heightChanged) {
+      const preserveRight = direction?.includes("left") ?? false;
+      const preserveBottom = direction?.includes("top") ?? false;
+      node.moveAndResize({
+        x: preserveRight ? node.x + node.width - targetWidth : node.x,
+        y: preserveBottom ? node.y + node.height - targetHeight : node.y,
+        width: targetWidth,
+        height: targetHeight,
+      });
+      node.render();
+      resolved.canvas.requestSave();
+    }
+    node.aspectRatio = targetWidth / targetHeight;
   }
 
   private handlePaste(event: ClipboardEvent): void {
@@ -144,7 +267,7 @@ export default class FreeformLinkCardsPlugin extends Plugin {
       const imageHeight = image
         ? Math.round(width * image.height / image.width)
         : 120;
-      const height = imageHeight + 88;
+      const height = imageHeight + CARD_FOOTER_HEIGHT;
       const aspectRatio = width / height;
       const node = canvas.createTextNode({
         pos: position,
@@ -190,7 +313,7 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     return path;
   }
 
-  private renderCard(source: string, element: HTMLElement): CardLayout | null {
+  private renderCard(source: string, element: HTMLElement): void {
     const data = decodeCard(source);
     element.empty();
     element.addClass("freeform-link-card-host");
@@ -201,14 +324,9 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     this.scheduleCanvasDecoration();
     if (!data) {
       element.createDiv({ cls: "freeform-link-card-error", text: "Invalid Freeform link card data" });
-      return null;
+      return;
     }
 
-    const defaultImageHeight = data.imageWidth && data.imageHeight
-      ? Math.round(this.settings.cardWidth * data.imageHeight / data.imageWidth)
-      : 120;
-    const defaultHeight = defaultImageHeight + 88;
-    const aspectRatio = data.aspectRatio ?? this.settings.cardWidth / defaultHeight;
     const imageAspectRatio = data.imageAspectRatio
       ?? (data.imageWidth && data.imageHeight ? data.imageWidth / data.imageHeight : null);
 
@@ -241,7 +359,10 @@ export default class FreeformLinkCardsPlugin extends Plugin {
         });
         image.draggable = false;
         if (imageAspectRatio) image.style.aspectRatio = String(imageAspectRatio);
-        image.addEventListener("load", () => this.applyImageColor(image, card), { once: true });
+        image.addEventListener("load", () => {
+          this.applyImageColor(image, card);
+          this.scheduleCanvasDecoration();
+        }, { once: true });
       } else {
         card.addClass("freeform-link-card--no-image");
       }
@@ -250,10 +371,6 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     const footer = card.createSpan({ cls: "freeform-link-card__footer" });
     footer.createSpan({ cls: "freeform-link-card__title", text: data.title });
     footer.createSpan({ cls: "freeform-link-card__domain", text: data.domain });
-    return {
-      imageAspectRatio: card.hasClass("freeform-link-card--no-image") ? null : imageAspectRatio,
-      fallbackAspectRatio: aspectRatio,
-    };
   }
 
   private findCanvasNode(nodeElement: HTMLElement): { node: import("./canvas").CanvasNode; canvas: CanvasInternal } | null {
@@ -302,114 +419,5 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     } catch {
       // The neutral fallback remains readable if a platform disallows canvas sampling.
     }
-  }
-}
-
-interface CardLayout {
-  imageAspectRatio: number | null;
-  fallbackAspectRatio: number;
-}
-
-class CardAspectRatioController extends MarkdownRenderChild {
-  private observer: ResizeObserver | null = null;
-  private frame: number | null = null;
-  private nodeElement: HTMLElement | null = null;
-  private footerElement: HTMLElement | null = null;
-  private resolved: { node: import("./canvas").CanvasNode; canvas: CanvasInternal } | null = null;
-  private resizing = false;
-  private removeWindowListeners: (() => void) | null = null;
-  private setupTimer: number | null = null;
-  private setupAttempts = 0;
-
-  constructor(
-    containerEl: HTMLElement,
-    private readonly layout: CardLayout,
-    private readonly resolveNode: (element: HTMLElement) => { node: import("./canvas").CanvasNode; canvas: CanvasInternal } | null,
-  ) {
-    super(containerEl);
-  }
-
-  onload(): void {
-    const nodeElement = this.containerEl.closest<HTMLElement>(".canvas-node");
-    const ratio = this.layout.imageAspectRatio ?? this.layout.fallbackAspectRatio;
-    if (!nodeElement || !Number.isFinite(ratio) || ratio <= 0) return;
-
-    this.nodeElement = nodeElement;
-    this.footerElement = this.containerEl.querySelector<HTMLElement>(".freeform-link-card__footer");
-    nodeElement.addClass("freeform-link-card-node");
-    this.setupNode(nodeElement);
-  }
-
-  private setupNode(nodeElement: HTMLElement): void {
-    this.resolved = this.resolveNode(nodeElement);
-    if (!this.resolved) {
-      if (this.setupAttempts >= 20) return;
-      this.setupAttempts += 1;
-      this.setupTimer = nodeElement.win.setTimeout(() => this.setupNode(nodeElement), 50);
-      return;
-    }
-
-    this.resolved.node.aspectRatio = this.resolved.node.width / this.resolved.node.height;
-    const ResizeObserverClass = (nodeElement.win as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver;
-    const observer = new ResizeObserverClass(() => {
-      if (!this.resizing) this.scheduleReconcile();
-    });
-    this.observer = observer;
-    if (this.footerElement) observer.observe(this.footerElement);
-
-    const pointerDown = (event: PointerEvent): void => {
-      const target = event.target;
-      const resizer = target instanceof Element ? target.closest(".canvas-node-resizer") : null;
-      if (resizer && this.resolved?.canvas.selection?.has(this.resolved.node)) this.resizing = true;
-    };
-    const pointerFinish = (): void => {
-      if (!this.resizing) return;
-      this.resizing = false;
-      nodeElement.win.setTimeout(() => this.scheduleReconcile(), 0);
-    };
-    nodeElement.win.addEventListener("pointerdown", pointerDown, true);
-    nodeElement.win.addEventListener("pointerup", pointerFinish, true);
-    nodeElement.win.addEventListener("pointercancel", pointerFinish, true);
-    this.removeWindowListeners = () => {
-      nodeElement.win.removeEventListener("pointerdown", pointerDown, true);
-      nodeElement.win.removeEventListener("pointerup", pointerFinish, true);
-      nodeElement.win.removeEventListener("pointercancel", pointerFinish, true);
-    };
-    this.scheduleReconcile();
-  }
-
-  onunload(): void {
-    this.observer?.disconnect();
-    this.removeWindowListeners?.();
-    if (this.resolved) this.resolved.node.aspectRatio = 0;
-    if (this.setupTimer !== null && this.nodeElement) this.nodeElement.win.clearTimeout(this.setupTimer);
-    if (this.frame !== null && this.nodeElement) this.nodeElement.win.cancelAnimationFrame(this.frame);
-  }
-
-  private scheduleReconcile(): void {
-    if (!this.nodeElement) return;
-    if (this.frame !== null) this.nodeElement.win.cancelAnimationFrame(this.frame);
-    this.frame = this.nodeElement.win.requestAnimationFrame(() => this.reconcileSize());
-  }
-
-  private reconcileSize(): void {
-    this.frame = null;
-    const resolved = this.resolved;
-    if (!resolved || this.resizing) return;
-
-    const footerHeight = this.footerElement?.offsetHeight ?? 0;
-    const imageAspectRatio = this.layout.imageAspectRatio;
-    const width = resolved.node.width;
-    const targetHeight = Math.round(imageAspectRatio
-      ? width / imageAspectRatio + footerHeight
-      : width / this.layout.fallbackAspectRatio);
-    if (!width || !targetHeight) return;
-
-    if (Math.abs(resolved.node.height - targetHeight) > 1) {
-      resolved.node.resize({ width, height: targetHeight });
-      resolved.node.render();
-    }
-    resolved.node.aspectRatio = width / targetHeight;
-    resolved.canvas.requestSave();
   }
 }
