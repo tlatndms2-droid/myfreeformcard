@@ -9,13 +9,16 @@ test("manifest declares a mobile-compatible plugin", async () => {
   assert.equal(manifest.author, "Artur Netsvetaev");
   assert.equal(manifest.authorUrl, "https://netsvetaev.com");
   assert.match(manifest.description, /https:\/\/netsvetaev\.com/);
+  assert.match(manifest.description, /[.!?]$/);
   assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
 });
 
 test("styles contain the Freeform card and Canvas integration hooks", async () => {
   const css = await (await import("node:fs/promises")).readFile(new URL("../styles.css", import.meta.url), "utf8");
   assert.match(css, /\.freeform-link-card\s*\{/);
-  assert.match(css, /\.canvas-node:has\(\.freeform-link-card\)/);
+  assert.match(css, /\.canvas-node\.freeform-link-card-node/);
+  assert.doesNotMatch(css, /:has\(/);
+  assert.doesNotMatch(css, /!important/);
   assert.match(css, /border-radius:\s*14px/);
   assert.match(css, /-webkit-user-drag:\s*none/);
   assert.match(css, /object-fit:\s*contain/);
@@ -35,4 +38,10 @@ test("cards persist and enforce their aspect ratio", async () => {
   assert.match(source, /class CardAspectRatioController/);
   assert.match(source, /ratio: this\.aspectRatio/);
   assert.match(source, /new ResizeObserver/);
+  assert.doesNotMatch(source, /document\.createElement/);
+});
+
+test("settings support Obsidian's declarative settings search", async () => {
+  const source = await (await import("node:fs/promises")).readFile(new URL("../src/settings.ts", import.meta.url), "utf8");
+  assert.match(source, /getSettingDefinitions\(\)/);
 });

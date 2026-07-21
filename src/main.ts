@@ -163,7 +163,7 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     element.empty();
     element.addClass("freeform-link-card-host");
     if (!data) {
-      element.createEl("div", { cls: "freeform-link-card-error", text: "Invalid Freeform link card data" });
+      element.createDiv({ cls: "freeform-link-card-error", text: "Invalid Freeform link card data" });
       return null;
     }
 
@@ -173,9 +173,10 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     const defaultHeight = defaultImageHeight + 88;
     const aspectRatio = data.aspectRatio ?? this.settings.cardWidth / defaultHeight;
 
-    const card = element.createEl("a", {
+    const card = createEl("a", {
       cls: `freeform-link-card${data.image ? "" : " freeform-link-card--no-image"}`,
       attr: { href: data.url, "aria-label": `Open ${data.title}`, draggable: "false" },
+      parent: element,
     });
     card.draggable = false;
     card.addEventListener("dragstart", (event) => {
@@ -190,9 +191,10 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     if (data.image) {
       const file = this.app.vault.getAbstractFileByPath(data.image);
       if (file instanceof TFile) {
-        const image = card.createEl("img", {
+        const image = createEl("img", {
           cls: "freeform-link-card__image",
           attr: { src: this.app.vault.getResourcePath(file), alt: "", draggable: "false" },
+          parent: card,
         });
         image.draggable = false;
         image.addEventListener("load", () => this.applyImageColor(image, card), { once: true });
@@ -201,9 +203,9 @@ export default class FreeformLinkCardsPlugin extends Plugin {
       }
     }
 
-    const footer = card.createEl("span", { cls: "freeform-link-card__footer" });
-    footer.createEl("span", { cls: "freeform-link-card__title", text: data.title });
-    footer.createEl("span", { cls: "freeform-link-card__domain", text: data.domain });
+    const footer = card.createSpan({ cls: "freeform-link-card__footer" });
+    footer.createSpan({ cls: "freeform-link-card__title", text: data.title });
+    footer.createSpan({ cls: "freeform-link-card__domain", text: data.domain });
     return aspectRatio;
   }
 
@@ -219,7 +221,7 @@ export default class FreeformLinkCardsPlugin extends Plugin {
 
   private applyImageColor(image: HTMLImageElement, card: HTMLElement): void {
     try {
-      const canvas = document.createElement("canvas");
+      const canvas = createEl("canvas");
       canvas.width = 32;
       canvas.height = 16;
       const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -261,6 +263,7 @@ class CardAspectRatioController extends MarkdownRenderChild {
   private frame: number | null = null;
   private previousSize: { width: number; height: number } | null = null;
   private applying = false;
+  private nodeElement: HTMLElement | null = null;
 
   constructor(
     containerEl: HTMLElement,
@@ -274,17 +277,22 @@ class CardAspectRatioController extends MarkdownRenderChild {
     const nodeElement = this.containerEl.closest<HTMLElement>(".canvas-node");
     if (!nodeElement || !Number.isFinite(this.aspectRatio) || this.aspectRatio <= 0) return;
 
+    this.nodeElement = nodeElement;
+    nodeElement.addClass("freeform-link-card-node");
     this.previousSize = { width: nodeElement.offsetWidth, height: nodeElement.offsetHeight };
-    this.observer = new ResizeObserver(() => {
-      if (this.frame !== null) cancelAnimationFrame(this.frame);
-      this.frame = requestAnimationFrame(() => this.enforceRatio(nodeElement));
+    const ResizeObserverClass = (nodeElement.win as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver;
+    const observer = new ResizeObserverClass(() => {
+      if (this.frame !== null) nodeElement.win.cancelAnimationFrame(this.frame);
+      this.frame = nodeElement.win.requestAnimationFrame(() => this.enforceRatio(nodeElement));
     });
-    this.observer.observe(nodeElement);
+    this.observer = observer;
+    observer.observe(nodeElement);
   }
 
   onunload(): void {
     this.observer?.disconnect();
-    if (this.frame !== null) cancelAnimationFrame(this.frame);
+    this.nodeElement?.removeClass("freeform-link-card-node");
+    if (this.frame !== null && this.nodeElement) this.nodeElement.win.cancelAnimationFrame(this.frame);
   }
 
   private enforceRatio(nodeElement: HTMLElement): void {

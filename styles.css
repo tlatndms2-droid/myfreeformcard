@@ -12,7 +12,7 @@
   background: var(--freeform-card-color);
   border-radius: 14px;
   box-shadow: 0 2px 5px rgb(0 0 0 / 0.18), 0 8px 22px rgb(0 0 0 / 0.10);
-  text-decoration: none !important;
+  text-decoration: none;
   transform: translateZ(0);
   transition: box-shadow 120ms ease, transform 120ms ease;
   -webkit-user-drag: none;
@@ -78,41 +78,41 @@
   flex-basis: 100%;
 }
 
-.canvas-node:has(.freeform-link-card) .canvas-node-container {
+.canvas-node.freeform-link-card-node .canvas-node-container {
   overflow: visible;
-  border: 0 !important;
+  border: 0;
   border-radius: 14px;
-  background: transparent !important;
-  box-shadow: none !important;
+  background: transparent;
+  box-shadow: none;
 }
 
-.canvas-node:has(.freeform-link-card) .canvas-node-content,
-.canvas-node:has(.freeform-link-card) .markdown-embed,
-.canvas-node:has(.freeform-link-card) .markdown-preview-view,
-.canvas-node:has(.freeform-link-card) .markdown-preview-sizer {
+.canvas-node.freeform-link-card-node .canvas-node-content,
+.canvas-node.freeform-link-card-node .markdown-embed,
+.canvas-node.freeform-link-card-node .markdown-preview-view,
+.canvas-node.freeform-link-card-node .markdown-preview-sizer {
   height: 100%;
-  min-height: 0 !important;
+  min-height: 0;
   box-sizing: border-box;
-  overflow: visible !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  background: transparent !important;
+  overflow: visible;
+  padding: 0;
+  margin: 0;
+  background: transparent;
 }
 
-.canvas-node:has(.freeform-link-card) .markdown-preview-pusher {
+.canvas-node.freeform-link-card-node .markdown-preview-pusher {
   display: none;
 }
 
-.canvas-node:has(.freeform-link-card) .el-pre:has(.freeform-link-card),
-.canvas-node:has(.freeform-link-card) .freeform-link-card-host,
-.canvas-node:has(.freeform-link-card) .block-language-freeform-link-card {
+.canvas-node.freeform-link-card-node .el-pre,
+.canvas-node.freeform-link-card-node .freeform-link-card-host,
+.canvas-node.freeform-link-card-node .block-language-freeform-link-card {
   width: 100%;
   height: 100%;
   margin: 0;
   padding: 0;
 }
 
-.canvas-node.is-selected:has(.freeform-link-card) .freeform-link-card {
+.canvas-node.freeform-link-card-node.is-selected .freeform-link-card {
   box-shadow: 0 0 0 3px var(--interactive-accent), 0 7px 24px rgb(0 0 0 / 0.18);
 }
 
