@@ -67,3 +67,13 @@ test("settings support Obsidian's declarative settings search", async () => {
   const source = await (await import("node:fs/promises")).readFile(new URL("../src/settings.ts", import.meta.url), "utf8");
   assert.match(source, /getSettingDefinitions\(\)/);
 });
+
+test("structured image metadata takes priority over page image heuristics", async () => {
+  const source = await (await import("node:fs/promises")).readFile(new URL("../src/metadata.ts", import.meta.url), "utf8");
+  assert.match(source, /meta\[property="og:image"\]/);
+  assert.match(source, /meta\[name="twitter:image"\]/);
+  assert.match(source, /script\[type="application\/ld\+json"\]/);
+  assert.match(source, /\[itemprop="image"\]/);
+  assert.match(source, /downloaded\.find\(\(item\): item is DownloadedImage => item !== null\)/);
+  assert.match(source, /headers: \{ Accept: accept \}/);
+});

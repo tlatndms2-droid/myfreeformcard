@@ -29,7 +29,7 @@ The image folder, default card width, paste behavior, and number of images inspe
 
 ## How image selection works
 
-The plugin reads Open Graph, Twitter Card, `image_src`, responsive `srcset`, and regular `<img>` candidates. It downloads the most promising candidates, rejects icons and oversized files, measures their real pixel dimensions, and saves the largest valid result. This reproduces rich-link behavior while keeping the chosen asset local.
+The plugin prioritizes Open Graph, Twitter Card, JSON-LD/schema.org, microdata, and `image_src` metadata. It uses the first valid structured preview image; only when no structured image can be downloaded does it fall back to responsive `srcset` and regular `<img>` candidates ordered by size. Icons and oversized files are rejected, and the chosen asset is stored locally.
 
 ## Known constraints
 

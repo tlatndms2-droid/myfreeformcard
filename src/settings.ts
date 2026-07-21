@@ -56,7 +56,7 @@ export class FreeformLinkCardsSettingTab extends PluginSettingTab {
       },
       {
         name: "Images to inspect",
-        desc: "How many likely page images to download and compare by pixel area (1–16).",
+        desc: "How many image candidates to try, prioritizing structured page metadata (1–16).",
         control: {
           type: "number",
           key: "maxImageCandidates",
@@ -107,7 +107,7 @@ export class FreeformLinkCardsSettingTab extends PluginSettingTab {
 
     new Setting(this.containerEl)
       .setName("Images to inspect")
-      .setDesc("How many likely page images to download and compare by pixel area (1–16).")
+      .setDesc("How many image candidates to try, prioritizing structured page metadata (1–16).")
       .addText((text) => text
         .setValue(String(this.plugin.settings.maxImageCandidates))
         .onChange(async (value) => {
