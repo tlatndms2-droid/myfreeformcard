@@ -2,6 +2,9 @@
 
 An Obsidian plugin by [Artur Netsvetaev](https://netsvetaev.com) that turns a URL pasted onto Canvas into a self-contained Apple Freeform-style card.
 
+<img width="1636" height="1138" alt="tg_image_2422665662" src="https://github.com/user-attachments/assets/488768c5-e7a4-4813-b5ce-1e14502c44b3" />
+
+
 The card keeps the original web link, downloads the best large image into the vault, shows the page title and domain, and derives the caption color from the image. The `.canvas` file stores a small JSON payload inside a text node, so the preview remains portable and editable without a proprietary database.
 
 ## Install for development
