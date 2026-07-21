@@ -268,7 +268,8 @@ class CardAspectRatioController extends MarkdownRenderChild {
   private settleTimer: number | null = null;
   private previousSize: { width: number; height: number } | null = null;
   private nodeElement: HTMLElement | null = null;
-  private finishPointerInteraction: (() => void) | null = null;
+  private stopPointerInteraction: (() => void) | null = null;
+  private interactionAxis: "width" | "height" | null = null;
 
   constructor(
     containerEl: HTMLElement,
@@ -287,44 +288,62 @@ class CardAspectRatioController extends MarkdownRenderChild {
     this.previousSize = { width: nodeElement.offsetWidth, height: nodeElement.offsetHeight };
     const ResizeObserverClass = (nodeElement.win as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver;
     const observer = new ResizeObserverClass(() => {
-      this.scheduleEnforcement(nodeElement);
+      this.scheduleEnforcement(nodeElement, this.interactionAxis ?? undefined);
     });
     this.observer = observer;
     observer.observe(nodeElement);
-    this.registerDomEvent(nodeElement, "pointerdown", () => this.watchPointerInteraction(nodeElement), { capture: true });
+    this.registerDomEvent(nodeElement, "pointerdown", (event) => this.watchPointerInteraction(nodeElement, event), { capture: true });
   }
 
   onunload(): void {
     this.observer?.disconnect();
-    this.finishPointerInteraction?.();
+    this.stopPointerInteraction?.();
     this.nodeElement?.removeClass("freeform-link-card-node");
     if (this.settleTimer !== null && this.nodeElement) this.nodeElement.win.clearTimeout(this.settleTimer);
     if (this.frame !== null && this.nodeElement) this.nodeElement.win.cancelAnimationFrame(this.frame);
   }
 
-  private watchPointerInteraction(nodeElement: HTMLElement): void {
-    this.finishPointerInteraction?.();
-    const finish = (): void => {
+  private watchPointerInteraction(nodeElement: HTMLElement, startEvent: PointerEvent): void {
+    this.stopPointerInteraction?.();
+    const startSize = { width: nodeElement.offsetWidth, height: nodeElement.offsetHeight };
+    this.interactionAxis = null;
+
+    const move = (event: PointerEvent): void => {
+      const widthChange = Math.abs(event.clientX - startEvent.clientX) / Math.max(startSize.width, 1);
+      const heightChange = Math.abs(event.clientY - startEvent.clientY) / Math.max(startSize.height, 1);
+      if (!this.interactionAxis && widthChange + heightChange > 0.002) {
+        this.interactionAxis = widthChange >= heightChange ? "width" : "height";
+      }
+      if (this.interactionAxis) this.enforceRatio(nodeElement, this.interactionAxis);
+    };
+    const cleanup = (): void => {
+      nodeElement.win.removeEventListener("pointermove", move);
       nodeElement.win.removeEventListener("pointerup", finish, true);
       nodeElement.win.removeEventListener("pointercancel", finish, true);
-      this.finishPointerInteraction = null;
+      this.stopPointerInteraction = null;
+    };
+    const finish = (): void => {
+      const finalAxis = this.interactionAxis ?? undefined;
+      cleanup();
       if (this.settleTimer !== null) nodeElement.win.clearTimeout(this.settleTimer);
       this.settleTimer = nodeElement.win.setTimeout(() => {
         this.settleTimer = null;
-        this.scheduleEnforcement(nodeElement);
+        this.scheduleEnforcement(nodeElement, finalAxis);
+        this.interactionAxis = null;
       }, 0);
     };
-    this.finishPointerInteraction = finish;
+    this.stopPointerInteraction = cleanup;
+    nodeElement.win.addEventListener("pointermove", move);
     nodeElement.win.addEventListener("pointerup", finish, { capture: true, once: true });
     nodeElement.win.addEventListener("pointercancel", finish, { capture: true, once: true });
   }
 
-  private scheduleEnforcement(nodeElement: HTMLElement): void {
+  private scheduleEnforcement(nodeElement: HTMLElement, axis?: "width" | "height"): void {
     if (this.frame !== null) nodeElement.win.cancelAnimationFrame(this.frame);
-    this.frame = nodeElement.win.requestAnimationFrame(() => this.enforceRatio(nodeElement));
+    this.frame = nodeElement.win.requestAnimationFrame(() => this.enforceRatio(nodeElement, axis));
   }
 
-  private enforceRatio(nodeElement: HTMLElement): void {
+  private enforceRatio(nodeElement: HTMLElement, axis?: "width" | "height"): void {
     this.frame = null;
     const width = nodeElement.offsetWidth;
     const height = nodeElement.offsetHeight;
@@ -338,8 +357,9 @@ class CardAspectRatioController extends MarkdownRenderChild {
     if (!resolved) return;
     const widthDelta = Math.abs(width - previous.width) / Math.max(previous.width, 1);
     const heightDelta = Math.abs(height - previous.height) / Math.max(previous.height, 1);
-    const targetWidth = widthDelta >= heightDelta ? width : height * this.aspectRatio;
-    const targetHeight = widthDelta >= heightDelta ? width / this.aspectRatio : height;
+    const resizeAxis = axis ?? (widthDelta >= heightDelta ? "width" : "height");
+    const targetWidth = resizeAxis === "width" ? width : height * this.aspectRatio;
+    const targetHeight = resizeAxis === "width" ? width / this.aspectRatio : height;
     resolved.node.setData({
       ...resolved.node.getData(),
       width: Math.round(targetWidth),

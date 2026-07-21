@@ -41,6 +41,8 @@ test("cards persist and enforce their aspect ratio", async () => {
   assert.match(source, /ratio: this\.aspectRatio/);
   assert.match(source, /new ResizeObserver/);
   assert.match(source, /watchPointerInteraction/);
+  assert.match(source, /addEventListener\("pointermove"/);
+  assert.match(source, /interactionAxis/);
   assert.doesNotMatch(source, /private applying/);
   assert.doesNotMatch(source, /document\.createElement/);
 });

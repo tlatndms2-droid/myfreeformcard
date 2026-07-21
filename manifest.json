@@ -1,7 +1,7 @@
 {
   "id": "freeform-link-cards",
   "name": "Freeform Link Cards",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "minAppVersion": "1.5.0",
   "description": "Turns URLs pasted on Canvas into local, Freeform-style preview cards. Learn more at https://netsvetaev.com.",
   "author": "Artur Netsvetaev",
