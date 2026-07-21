@@ -16,11 +16,11 @@ test("manifest declares a mobile-compatible plugin", async () => {
 test("styles contain the Freeform card and Canvas integration hooks", async () => {
   const css = await (await import("node:fs/promises")).readFile(new URL("../styles.css", import.meta.url), "utf8");
   assert.match(css, /\.freeform-link-card\s*\{/);
-  assert.match(css, /\.canvas-node\.freeform-link-card-node/);
+  assert.match(css, /\.canvas-node-container\.freeform-link-card-container/);
   assert.doesNotMatch(css, /:has\(/);
   assert.doesNotMatch(css, /!important/);
-  assert.match(css, /\.markdown-preview-view::before/);
-  assert.match(css, /\.markdown-preview-view::after/);
+  assert.match(css, /\.markdown-preview-view\.freeform-link-card-preview::before/);
+  assert.match(css, /\.markdown-preview-view\.freeform-link-card-preview::after/);
   assert.match(css, /content:\s*none/);
   assert.doesNotMatch(css, /freeform-link-card-node\.is-selected/);
   assert.match(css, /border-radius:\s*14px/);
@@ -29,7 +29,8 @@ test("styles contain the Freeform card and Canvas integration hooks", async () =
   assert.match(css, /height:\s*auto/);
   assert.match(css, /flex:\s*0 0 auto/);
   assert.match(css, /\.markdown-embed-content/);
-  assert.match(css, /\.canvas-wrapper \.canvas-node\.freeform-link-card-node \.canvas-node-container/);
+  assert.match(css, /\.canvas-node \.canvas-node-container\.freeform-link-card-container/);
+  assert.match(css, /\.markdown-preview-view\.freeform-link-card-preview/);
   assert.match(css, /\.freeform-link-card__footer[\s\S]*?flex:\s*0 0 auto/);
   assert.doesNotMatch(css, /--freeform-footer-height/);
 });
@@ -49,6 +50,11 @@ test("cards enforce the image ratio from every Canvas resize handle", async () =
   assert.match(source, /imageAspectRatio/);
   assert.match(source, /new ResizeObserver/);
   assert.match(source, /node\.aspectRatio =/);
+  assert.match(source, /addClass\("freeform-link-card-container"\)/);
+  assert.match(source, /addClass\("freeform-link-card-preview"\)/);
+  assert.match(source, /new MutationObserver/);
+  assert.match(source, /querySelectorAll\("\.freeform-link-card-host"\)/);
+  assert.doesNotMatch(source, /removeClass\("freeform-link-card-node"\)/);
   assert.match(source, /node\.resize/);
   assert.match(source, /node\.render/);
   assert.match(source, /\.canvas-node-resizer/);

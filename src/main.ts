@@ -25,6 +25,7 @@ import {
 export default class FreeformLinkCardsPlugin extends Plugin {
   settings: FreeformLinkCardsSettings = DEFAULT_SETTINGS;
   private pending = false;
+  private decorationFrame: number | null = null;
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -52,6 +53,14 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     const pasteHandler = (event: ClipboardEvent): void => this.handlePaste(event);
     document.addEventListener("paste", pasteHandler, true);
     this.register(() => document.removeEventListener("paste", pasteHandler, true));
+
+    const canvasObserver = new MutationObserver(() => this.scheduleCanvasDecoration());
+    canvasObserver.observe(document.body, { childList: true, subtree: true });
+    this.register(() => canvasObserver.disconnect());
+    this.register(() => {
+      if (this.decorationFrame !== null) window.cancelAnimationFrame(this.decorationFrame);
+    });
+    this.scheduleCanvasDecoration();
   }
 
   async loadSettings(): Promise<void> {
@@ -66,6 +75,22 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     const view = this.app.workspace.getActiveViewOfType(ItemView);
     if (!view || view.getViewType() !== "canvas") return null;
     return (view as CanvasViewInternal).canvas ?? null;
+  }
+
+  private scheduleCanvasDecoration(): void {
+    if (this.decorationFrame !== null) window.cancelAnimationFrame(this.decorationFrame);
+    this.decorationFrame = window.requestAnimationFrame(() => {
+      this.decorationFrame = null;
+      const hosts: NodeListOf<Element> = document.querySelectorAll(".freeform-link-card-host");
+      for (const candidate of Array.from(hosts)) {
+        if (!candidate.instanceOf(HTMLElement)) continue;
+        const host = candidate;
+        const canvasNode = host.closest<HTMLElement>(".canvas-node");
+        canvasNode?.addClass("freeform-link-card-node");
+        canvasNode?.querySelector<HTMLElement>(".canvas-node-container")?.addClass("freeform-link-card-container");
+        host.closest<HTMLElement>(".markdown-preview-view")?.addClass("freeform-link-card-preview");
+      }
+    });
   }
 
   private handlePaste(event: ClipboardEvent): void {
@@ -169,6 +194,11 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     const data = decodeCard(source);
     element.empty();
     element.addClass("freeform-link-card-host");
+    const canvasNode = element.closest<HTMLElement>(".canvas-node");
+    canvasNode?.addClass("freeform-link-card-node");
+    canvasNode?.querySelector<HTMLElement>(".canvas-node-container")?.addClass("freeform-link-card-container");
+    element.closest<HTMLElement>(".markdown-preview-view")?.addClass("freeform-link-card-preview");
+    this.scheduleCanvasDecoration();
     if (!data) {
       element.createDiv({ cls: "freeform-link-card-error", text: "Invalid Freeform link card data" });
       return null;
@@ -352,7 +382,6 @@ class CardAspectRatioController extends MarkdownRenderChild {
     this.observer?.disconnect();
     this.removeWindowListeners?.();
     if (this.resolved) this.resolved.node.aspectRatio = 0;
-    this.nodeElement?.removeClass("freeform-link-card-node");
     if (this.setupTimer !== null && this.nodeElement) this.nodeElement.win.clearTimeout(this.setupTimer);
     if (this.frame !== null && this.nodeElement) this.nodeElement.win.cancelAnimationFrame(this.frame);
   }

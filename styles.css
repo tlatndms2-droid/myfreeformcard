@@ -79,7 +79,7 @@
   flex-basis: 100%;
 }
 
-.canvas-wrapper .canvas-node.freeform-link-card-node .canvas-node-container {
+.canvas-node .canvas-node-container.freeform-link-card-container {
   overflow: visible;
   border: 0;
   border-radius: 14px;
@@ -87,10 +87,10 @@
   box-shadow: none;
 }
 
-.canvas-wrapper .canvas-node.freeform-link-card-node .canvas-node-content,
-.canvas-wrapper .canvas-node.freeform-link-card-node .markdown-embed,
-.canvas-wrapper .canvas-node.freeform-link-card-node .markdown-embed-content,
-.canvas-wrapper .canvas-node.freeform-link-card-node .markdown-preview-sizer {
+.canvas-node-container.freeform-link-card-container .canvas-node-content,
+.canvas-node-container.freeform-link-card-container .markdown-embed,
+.canvas-node-container.freeform-link-card-container .markdown-embed-content,
+.canvas-node-container.freeform-link-card-container .markdown-preview-sizer {
   height: 100%;
   min-height: 0;
   box-sizing: border-box;
@@ -100,33 +100,33 @@
   background: transparent;
 }
 
-.canvas-wrapper .canvas-node.freeform-link-card-node .canvas-node-content.markdown-embed > .markdown-embed-content > .markdown-preview-view {
+.canvas-node-content.markdown-embed > .markdown-embed-content > .markdown-preview-view.freeform-link-card-preview {
   height: 100%;
   padding: 0;
   overflow: visible;
   background: transparent;
 }
 
-.canvas-wrapper .canvas-node.freeform-link-card-node .canvas-node-content.markdown-embed > .markdown-embed-content > .markdown-preview-view::before,
-.canvas-wrapper .canvas-node.freeform-link-card-node .canvas-node-content.markdown-embed > .markdown-embed-content > .markdown-preview-view::after {
+.canvas-node-content.markdown-embed > .markdown-embed-content > .markdown-preview-view.freeform-link-card-preview::before,
+.canvas-node-content.markdown-embed > .markdown-embed-content > .markdown-preview-view.freeform-link-card-preview::after {
   display: none;
   content: none;
 }
 
-.canvas-wrapper .canvas-node.freeform-link-card-node .markdown-preview-pusher {
+.canvas-node-container.freeform-link-card-container .markdown-preview-pusher {
   display: none;
 }
 
-.canvas-wrapper .canvas-node.freeform-link-card-node .el-pre,
-.canvas-wrapper .canvas-node.freeform-link-card-node .freeform-link-card-host,
-.canvas-wrapper .canvas-node.freeform-link-card-node .block-language-freeform-link-card {
+.canvas-node-container.freeform-link-card-container .el-pre,
+.canvas-node-container.freeform-link-card-container .freeform-link-card-host,
+.canvas-node-container.freeform-link-card-container .block-language-freeform-link-card {
   width: 100%;
   height: 100%;
   margin: 0;
   padding: 0;
 }
 
-.canvas-wrapper .canvas-node.freeform-link-card-node .markdown-preview-sizer {
+.canvas-node-container.freeform-link-card-container .markdown-preview-sizer {
   max-width: none;
   flex: 1 1 auto;
 }
