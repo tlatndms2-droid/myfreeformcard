@@ -14,7 +14,7 @@ The card keeps the original web link, downloads the best large image into the va
 3. Copy `main.js`, `manifest.json`, and `styles.css` into `<vault>/.obsidian/plugins/freeform-link-cards/`.
 4. Enable **Freeform Link Cards** under **Settings → Community plugins**.
 
-For a manual install, download `freeform-link-cards-0.1.6.zip` from [GitHub Releases](https://github.com/netsvetaev/obsidian-freeform-link-cards/releases), unpack it directly into the vault's `.obsidian/plugins/` folder, then enable the plugin.
+For a manual install, create `<vault>/.obsidian/plugins/freeform-link-cards/`, download `main.js`, `manifest.json`, and `styles.css` from the [latest GitHub Release](https://github.com/netsvetaev/obsidian-freeform-link-cards/releases/latest) into that folder, then enable the plugin.
 
 ## Use
 
@@ -44,6 +44,8 @@ Only these files are needed for installation:
 - `main.js`
 - `manifest.json`
 - `styles.css`
+
+Release files are built and cryptographically attested by GitHub Actions. Verify a downloaded file with `gh attestation verify <file> -R netsvetaev/obsidian-freeform-link-cards`.
 
 ## License
 

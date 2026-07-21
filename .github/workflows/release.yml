@@ -1,0 +1,87 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to rebuild
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    name: Build, attest, and publish
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 11.9.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify release version
+        run: |
+          node --input-type=module <<'EOF'
+          import { readFileSync } from "node:fs";
+
+          const manifest = JSON.parse(readFileSync("manifest.json", "utf8"));
+          const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
+          const tag = process.env.RELEASE_TAG;
+
+          if (manifest.version !== tag || packageJson.version !== tag) {
+            throw new Error(
+              `Release tag ${tag} must match manifest.json (${manifest.version}) and package.json (${packageJson.version}).`,
+            );
+          }
+          EOF
+
+      - name: Lint, test, and build
+        run: |
+          pnpm run lint
+          pnpm test
+          pnpm run build
+
+      - name: Attest release files
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
+
+      - name: Publish supported Obsidian assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" main.js manifest.json styles.css --clobber
+          else
+            gh release create "$RELEASE_TAG" main.js manifest.json styles.css \
+              --verify-tag \
+              --title "Freeform Link Cards $RELEASE_TAG" \
+              --generate-notes
+          fi
