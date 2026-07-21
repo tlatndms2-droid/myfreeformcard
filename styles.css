@@ -40,7 +40,7 @@
   display: flex;
   min-height: 0;
   box-sizing: border-box;
-  flex: 0 0 var(--freeform-footer-height, 22%);
+  flex: 0 0 auto;
   flex-direction: column;
   justify-content: center;
   gap: 4px;
@@ -51,14 +51,12 @@
 }
 
 .freeform-link-card__title {
-  display: -webkit-box;
-  overflow: hidden;
+  display: block;
   font-size: 16px;
   font-weight: 650;
   line-height: 1.05;
   letter-spacing: -0.012em;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
 }
 
 .freeform-link-card__domain {

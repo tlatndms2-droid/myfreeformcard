@@ -19,6 +19,8 @@ test("styles contain the Freeform card and Canvas integration hooks", async () =
   assert.match(css, /border-radius:\s*14px/);
   assert.match(css, /-webkit-user-drag:\s*none/);
   assert.match(css, /object-fit:\s*contain/);
+  assert.match(css, /\.freeform-link-card__footer[\s\S]*?flex:\s*0 0 auto/);
+  assert.doesNotMatch(css, /--freeform-footer-height/);
 });
 
 test("rendered links and images explicitly disable native dragging", async () => {

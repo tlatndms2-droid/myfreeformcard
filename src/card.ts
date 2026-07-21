@@ -7,7 +7,6 @@ export interface LinkCardData {
   imageWidth?: number;
   imageHeight?: number;
   aspectRatio?: number;
-  footerRatio?: number;
 }
 
 export const CARD_BLOCK_LANGUAGE = "freeform-link-card";

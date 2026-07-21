@@ -120,7 +120,6 @@ export default class FreeformLinkCardsPlugin extends Plugin {
         text: encodeCard({
           ...card,
           aspectRatio,
-          footerRatio: 88 / height,
         }),
         focus: false,
       });
@@ -173,13 +172,11 @@ export default class FreeformLinkCardsPlugin extends Plugin {
       : 120;
     const defaultHeight = defaultImageHeight + 88;
     const aspectRatio = data.aspectRatio ?? this.settings.cardWidth / defaultHeight;
-    const footerRatio = data.footerRatio ?? 88 / defaultHeight;
 
     const card = element.createEl("a", {
       cls: `freeform-link-card${data.image ? "" : " freeform-link-card--no-image"}`,
       attr: { href: data.url, "aria-label": `Open ${data.title}`, draggable: "false" },
     });
-    card.style.setProperty("--freeform-footer-height", `${footerRatio * 100}%`);
     card.draggable = false;
     card.addEventListener("dragstart", (event) => {
       event.preventDefault();
