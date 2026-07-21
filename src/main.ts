@@ -185,7 +185,11 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     }, true);
     card.addEventListener("click", (event) => {
       event.preventDefault();
-      window.open(data.url, "_blank", "noopener,noreferrer");
+    });
+    card.addEventListener("dblclick", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      card.win.open(data.url, "_blank", "noopener,noreferrer");
     });
 
     if (data.image) {
@@ -261,9 +265,10 @@ export default class FreeformLinkCardsPlugin extends Plugin {
 class CardAspectRatioController extends MarkdownRenderChild {
   private observer: ResizeObserver | null = null;
   private frame: number | null = null;
+  private settleTimer: number | null = null;
   private previousSize: { width: number; height: number } | null = null;
-  private applying = false;
   private nodeElement: HTMLElement | null = null;
+  private finishPointerInteraction: (() => void) | null = null;
 
   constructor(
     containerEl: HTMLElement,
@@ -282,17 +287,41 @@ class CardAspectRatioController extends MarkdownRenderChild {
     this.previousSize = { width: nodeElement.offsetWidth, height: nodeElement.offsetHeight };
     const ResizeObserverClass = (nodeElement.win as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver;
     const observer = new ResizeObserverClass(() => {
-      if (this.frame !== null) nodeElement.win.cancelAnimationFrame(this.frame);
-      this.frame = nodeElement.win.requestAnimationFrame(() => this.enforceRatio(nodeElement));
+      this.scheduleEnforcement(nodeElement);
     });
     this.observer = observer;
     observer.observe(nodeElement);
+    this.registerDomEvent(nodeElement, "pointerdown", () => this.watchPointerInteraction(nodeElement), { capture: true });
   }
 
   onunload(): void {
     this.observer?.disconnect();
+    this.finishPointerInteraction?.();
     this.nodeElement?.removeClass("freeform-link-card-node");
+    if (this.settleTimer !== null && this.nodeElement) this.nodeElement.win.clearTimeout(this.settleTimer);
     if (this.frame !== null && this.nodeElement) this.nodeElement.win.cancelAnimationFrame(this.frame);
+  }
+
+  private watchPointerInteraction(nodeElement: HTMLElement): void {
+    this.finishPointerInteraction?.();
+    const finish = (): void => {
+      nodeElement.win.removeEventListener("pointerup", finish, true);
+      nodeElement.win.removeEventListener("pointercancel", finish, true);
+      this.finishPointerInteraction = null;
+      if (this.settleTimer !== null) nodeElement.win.clearTimeout(this.settleTimer);
+      this.settleTimer = nodeElement.win.setTimeout(() => {
+        this.settleTimer = null;
+        this.scheduleEnforcement(nodeElement);
+      }, 0);
+    };
+    this.finishPointerInteraction = finish;
+    nodeElement.win.addEventListener("pointerup", finish, { capture: true, once: true });
+    nodeElement.win.addEventListener("pointercancel", finish, { capture: true, once: true });
+  }
+
+  private scheduleEnforcement(nodeElement: HTMLElement): void {
+    if (this.frame !== null) nodeElement.win.cancelAnimationFrame(this.frame);
+    this.frame = nodeElement.win.requestAnimationFrame(() => this.enforceRatio(nodeElement));
   }
 
   private enforceRatio(nodeElement: HTMLElement): void {
@@ -300,11 +329,6 @@ class CardAspectRatioController extends MarkdownRenderChild {
     const width = nodeElement.offsetWidth;
     const height = nodeElement.offsetHeight;
     if (!width || !height) return;
-    if (this.applying) {
-      this.applying = false;
-      this.previousSize = { width, height };
-      return;
-    }
 
     const previous = this.previousSize ?? { width, height };
     this.previousSize = { width, height };
@@ -316,7 +340,6 @@ class CardAspectRatioController extends MarkdownRenderChild {
     const heightDelta = Math.abs(height - previous.height) / Math.max(previous.height, 1);
     const targetWidth = widthDelta >= heightDelta ? width : height * this.aspectRatio;
     const targetHeight = widthDelta >= heightDelta ? width / this.aspectRatio : height;
-    this.applying = true;
     resolved.node.setData({
       ...resolved.node.getData(),
       width: Math.round(targetWidth),

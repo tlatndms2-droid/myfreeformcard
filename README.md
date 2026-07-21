@@ -14,13 +14,13 @@ The card keeps the original web link, downloads the best large image into the va
 3. Copy `main.js`, `manifest.json`, and `styles.css` into `<vault>/.obsidian/plugins/freeform-link-cards/`.
 4. Enable **Freeform Link Cards** under **Settings → Community plugins**.
 
-For a manual install, download `freeform-link-cards-0.1.3.zip` from [GitHub Releases](https://github.com/netsvetaev/obsidian-freeform-link-cards/releases), unpack it directly into the vault's `.obsidian/plugins/` folder, then enable the plugin.
+For a manual install, download `freeform-link-cards-0.1.4.zip` from [GitHub Releases](https://github.com/netsvetaev/obsidian-freeform-link-cards/releases), unpack it directly into the vault's `.obsidian/plugins/` folder, then enable the plugin.
 
 ## Use
 
 - Open a Canvas and paste one complete `http://` or `https://` URL onto empty canvas space.
 - Wait for the confirmation. The image is stored in `Freeform Link Cards/assets` by default.
-- Click the finished card to open the original page.
+- Double-click the finished card to open the original page.
 - Resize a card from any handle; its original aspect ratio is enforced and the image is never cropped.
 - The caption panel keeps an automatic content-based height instead of scaling with the card.
 - If automatic conversion is disabled, run **Freeform Link Cards: Create link card from clipboard** from the command palette.

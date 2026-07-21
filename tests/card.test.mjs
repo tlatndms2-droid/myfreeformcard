@@ -31,6 +31,8 @@ test("rendered links and images explicitly disable native dragging", async () =>
   assert.match(source, /card\.draggable = false/);
   assert.match(source, /image\.draggable = false/);
   assert.match(source, /addEventListener\("dragstart"/);
+  assert.match(source, /addEventListener\("dblclick"/);
+  assert.match(source, /card\.addEventListener\("click", \(event\) => \{\n\s+event\.preventDefault\(\);\n\s+\}\);/);
 });
 
 test("cards persist and enforce their aspect ratio", async () => {
@@ -38,6 +40,8 @@ test("cards persist and enforce their aspect ratio", async () => {
   assert.match(source, /class CardAspectRatioController/);
   assert.match(source, /ratio: this\.aspectRatio/);
   assert.match(source, /new ResizeObserver/);
+  assert.match(source, /watchPointerInteraction/);
+  assert.doesNotMatch(source, /private applying/);
   assert.doesNotMatch(source, /document\.createElement/);
 });
 
