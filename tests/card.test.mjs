@@ -4,10 +4,10 @@ import test from "node:test";
 // Keep these contract tests dependency-free so they also work in release packaging.
 test("manifest declares a mobile-compatible plugin", async () => {
   const manifest = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../manifest.json", import.meta.url), "utf8"));
-  assert.equal(manifest.id, "freeform-link-cards");
+  assert.equal(manifest.id, "myfreeformcard");
   assert.equal(manifest.isDesktopOnly, false);
-  assert.equal(manifest.author, "Artur Netsvetaev");
-  assert.equal(manifest.authorUrl, "https://netsvetaev.com");
+  assert.equal(manifest.author, "tlatndms2-droid");
+  assert.equal(manifest.authorUrl, "https://github.com/tlatndms2-droid");
   assert.match(manifest.description, /https:\/\/netsvetaev\.com/);
   assert.match(manifest.description, /[.!?]$/);
   assert.match(manifest.version, /^\d+\.\d+\.\d+$/);

@@ -1,6 +1,6 @@
 {
-  "name": "freeform-link-cards",
-  "version": "0.1.12",
+  "name": "myfreeformcard",
+  "version": "1.0.0",
   "description": "Apple Freeform-style local link previews for Obsidian Canvas.",
   "main": "main.js",
   "type": "module",
@@ -19,7 +19,7 @@
   "homepage": "https://netsvetaev.com",
   "repository": {
     "type": "git",
-    "url": "https://github.com/netsvetaev/obsidian-freeform-link-cards.git"
+    "url": "https://github.com/tlatndms2-droid/myfreeformcard.git"
   },
   "license": "MIT",
   "devDependencies": {

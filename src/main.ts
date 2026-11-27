@@ -1,6 +1,8 @@
 import {
   ItemView,
+  Menu,
   Notice,
+  Platform,
   Plugin,
   TFile,
   normalizePath,
@@ -284,7 +286,7 @@ export default class FreeformLinkCardsPlugin extends Plugin {
       notice.setMessage("Link card created.");
       window.setTimeout(() => notice.hide(), 1200);
     } catch (error) {
-      console.error("Freeform Link Cards: failed to create card", error);
+      console.error("My Freeform Card: failed to create card", error);
       notice.setMessage("Could not create a preview for this URL.");
       window.setTimeout(() => notice.hide(), 3500);
     } finally {
@@ -346,7 +348,7 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     card.addEventListener("dblclick", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      card.win.open(data.url, "_blank", "noopener,noreferrer");
+      this.showOpenMenu(event, data.url);
     });
 
     if (data.image) {
@@ -371,6 +373,48 @@ export default class FreeformLinkCardsPlugin extends Plugin {
     const footer = card.createSpan({ cls: "freeform-link-card__footer" });
     footer.createSpan({ cls: "freeform-link-card__title", text: data.title });
     footer.createSpan({ cls: "freeform-link-card__domain", text: data.domain });
+  }
+
+  private showOpenMenu(event: MouseEvent, url: string): void {
+    const shown = url.replace(/^https?:\/\//, "");
+    const menu = new Menu();
+    menu.addItem((item) => item
+      .setTitle(shown.length > 60 ? `${shown.slice(0, 57)}…` : shown)
+      .setIcon("link")
+      .setDisabled(true));
+    menu.addSeparator();
+    menu.addItem((item) => item
+      .setTitle("기본 브라우저로 열기")
+      .setIcon("globe")
+      .onClick(() => this.openInBrowser(url)));
+    menu.addItem((item) => item
+      .setTitle("웹뷰어로 열기 (Obsidian 탭)")
+      .setIcon("app-window")
+      .onClick(() => void this.openInWebviewer(url)));
+    menu.showAtMouseEvent(event);
+  }
+
+  private openInBrowser(url: string): void {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  private async openInWebviewer(url: string): Promise<void> {
+    const internal = (this.app as unknown as {
+      internalPlugins?: { getPluginById?: (id: string) => { enabled: boolean } | null };
+    }).internalPlugins;
+    const webviewer = internal?.getPluginById?.("webviewer");
+    if (!Platform.isDesktopApp || !webviewer?.enabled) {
+      new Notice("웹뷰어가 꺼져 있어서 기본 브라우저로 엽니다.");
+      this.openInBrowser(url);
+      return;
+    }
+    try {
+      const leaf = this.app.workspace.getLeaf("tab");
+      await leaf.setViewState({ type: "webviewer", state: { url, navigate: true }, active: true });
+    } catch (error) {
+      console.error("My Freeform Card: failed to open web viewer", error);
+      this.openInBrowser(url);
+    }
   }
 
   private findCanvasNode(nodeElement: HTMLElement): { node: import("./canvas").CanvasNode; canvas: CanvasInternal } | null {

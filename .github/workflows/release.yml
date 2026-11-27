@@ -82,6 +82,6 @@ jobs:
           else
             gh release create "$RELEASE_TAG" main.js manifest.json styles.css \
               --verify-tag \
-              --title "Freeform Link Cards $RELEASE_TAG" \
+              --title "My Freeform Card $RELEASE_TAG" \
               --generate-notes
           fi

@@ -1,6 +1,10 @@
-# Freeform Link Cards
+# My Freeform Card
 
-An Obsidian plugin by [Artur Netsvetaev](https://netsvetaev.com) that turns a URL pasted onto Canvas into a self-contained Apple Freeform-style card.
+A personal fork of [Freeform Link Cards](https://github.com/netsvetaev/obsidian-freeform-link-cards) by [Artur Netsvetaev](https://netsvetaev.com), released under the same MIT License. It turns a URL pasted onto Canvas into a self-contained Apple Freeform-style card.
+
+**What this fork changes:** double-clicking a card opens a small menu, so you choose each time whether the link opens in your default browser or in Obsidian's web viewer tab. If the web viewer core plugin is turned off, the link opens in the default browser.
+
+Existing cards made with Freeform Link Cards keep working: the card format (`freeform-link-card` code block) is unchanged. Turn off the original Freeform Link Cards plugin before enabling this one, because both would try to draw the same cards.
 
 <img width="1636" height="1138" alt="tg_image_2422665662" src="https://github.com/user-attachments/assets/488768c5-e7a4-4813-b5ce-1e14502c44b3" />
 
@@ -11,19 +15,21 @@ The card keeps the original web link, downloads the best large image into the va
 
 1. Install dependencies with `pnpm install` (or `npm install`).
 2. Run `pnpm build`.
-3. Copy `main.js`, `manifest.json`, and `styles.css` into `<vault>/.obsidian/plugins/freeform-link-cards/`.
-4. Enable **Freeform Link Cards** under **Settings → Community plugins**.
+3. Copy `main.js`, `manifest.json`, and `styles.css` into `<vault>/.obsidian/plugins/myfreeformcard/`.
+4. Enable **My Freeform Card** under **Settings → Community plugins**.
 
-For a manual install, create `<vault>/.obsidian/plugins/freeform-link-cards/`, download `main.js`, `manifest.json`, and `styles.css` from the [latest GitHub Release](https://github.com/netsvetaev/obsidian-freeform-link-cards/releases/latest) into that folder, then enable the plugin.
+With [BRAT](https://github.com/TfTHacker/obsidian42-brat), add `tlatndms2-droid/myfreeformcard` as a beta plugin.
+
+For a manual install, create `<vault>/.obsidian/plugins/myfreeformcard/`, download `main.js`, `manifest.json`, and `styles.css` from the [latest GitHub Release](https://github.com/tlatndms2-droid/myfreeformcard/releases/latest) into that folder, then enable the plugin.
 
 ## Use
 
 - Open a Canvas and paste one complete `http://` or `https://` URL onto empty canvas space.
 - Wait for the confirmation. The image is stored in `Freeform Link Cards/assets` by default.
-- Double-click the finished card to open the original page.
+- Double-click the finished card and choose **기본 브라우저로 열기** (default browser) or **웹뷰어로 열기** (web viewer).
 - Resize a card from any handle; its original aspect ratio is enforced and the image is never cropped.
 - The caption panel keeps an automatic content-based height instead of scaling with the card.
-- If automatic conversion is disabled, run **Freeform Link Cards: Create link card from clipboard** from the command palette.
+- If automatic conversion is disabled, run **My Freeform Card: Create link card from clipboard** from the command palette.
 
 The image folder, default card width, paste behavior, and number of images inspected are configurable in plugin settings.
 
